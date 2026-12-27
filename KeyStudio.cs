@@ -1,0 +1,315 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace AuroraLite {
+    internal sealed partial class MainWindow {
+        readonly int[] modes={6,7,8,1,2,3,4,5};
+        readonly List<Button> modeTabs=new List<Button>();
+        readonly List<ComboBox> outputs=new List<ComboBox>();
+        readonly List<TextBox> values=new List<TextBox>();
+        readonly List<CheckBox[]> stages=new List<CheckBox[]>();
+        StackPanel paramsArea,settingsBody;
+        ComboBox firstKey,secondKey,priority,travelType;
+        TextBox timeField;
+        TextBlock keyState,keyHint,keyExample,bindInfo;
+        Button fetchKeys,applyKeys,clearKeys,undoKeys;
+        KeyDef[] keyOptions;
+        int keyMode=6;
+        bool keyWriting;
+        byte[][] keySnapshot,undoSource,undoTarget;
+        static string KLabel(KeyDef k){
+            return (k.Label=="SHIFT"||k.Label=="ALT"?(k.X<8?"左 ":"右 "):"")+k.Label;
+        }
+        ComboBox Dropdown(string[] labels,int index,int width){
+            var box=new ComboBox{Width=width,Margin=new Thickness(0,5,10,8),ItemsSource=labels,SelectedIndex=index};
+            return box;
+        }
+        ComboBox KeysMenu(int code,bool empty=false){
+            var names=keyOptions.Select(KLabel).ToList();
+            if(empty)names.Insert(0,"未使用");
+            int n=Array.FindIndex(keyOptions,k=>k.Code==code);
+            return Dropdown(names.ToArray(),n+(empty?1:0),112);
+        }
+        void Field(Panel row,string name,Control item){
+            var panel=Stack();panel.Children.Add(Sub(name));panel.Children.Add(item);row.Children.Add(panel);
+        }
+        FrameworkElement BuildPerformance(){
+            keyOptions=keyboard.Keys.Where(k=>k.Code!=0).ToArray();
+            var body=Stack();settingsBody=Stack();
+            var navPanel=Stack();var tabs=new System.Windows.Controls.Primitives.UniformGrid{Columns=4};
+            tabs.SizeChanged+=(s,e)=>{int cols=e.NewSize.Width>=950?8:4;if(tabs.Columns!=cols)tabs.Columns=cols;};
+            Add(navPanel,Section("按键性能与高级绑定"),12);
+            string[] titles={"SOCD 急停","RS 深度优先","RT 快速触发","DKS 动态键程","MPT 多段","MT 双效","TGL 锁定","END 松开"};
+            foreach(int index in Enumerable.Range(0,modes.Length)){
+                int mode=modes[index];var tab=Button(titles[index],()=>ShowKeyMode(mode));
+                tab.Padding=new Thickness(5,9,5,9);tabs.Children.Add(tab);modeTabs.Add(tab);
+            }
+            navPanel.Children.Add(tabs);keyHint=Text("",13,false,SubColor);Add(navPanel,keyHint);
+            settingsBody.Children.Add(Card(navPanel));
+            var details=Stack();paramsArea=Stack();details.Children.Add(paramsArea);
+            keyExample=Text("",14,true,AccentColor);Add(details,keyExample,10);
+            bindInfo=Sub("");Add(details,bindInfo);
+            settingsBody.Children.Add(Card(details));body.Children.Add(settingsBody);
+            var actions=Stack();var buttons=new WrapPanel();
+            fetchKeys=Button("读取当前配置",()=>KeyAction(ReadKeys));
+            applyKeys=Button("应用并回读",()=>KeyAction(()=>ApplyKeys(false,false)),true);
+            clearKeys=Button("解除绑定",()=>KeyAction(()=>ApplyKeys(true,false)));
+            undoKeys=Button("撤销上次应用",()=>KeyAction(()=>ApplyKeys(false,true)));
+            foreach(var b in new[]{fetchKeys,applyKeys,clearKeys,undoKeys})buttons.Children.Add(b);
+            keyState=Text("",13,true);Add(actions,keyState,12);actions.Children.Add(buttons);
+            Add(actions,Sub("连接后先读取，确认后写入键盘。修改前请停止灯光实时输出。部分游戏或赛事限制高级按键，请遵守对应规则。"));
+            body.Children.Add(Card(actions));ShowKeyMode(6);
+            return Scroll(body);
+        }
+        void TargetChanged(){
+            keySnapshot=undoSource=undoTarget=null;
+            if(keyState==null)return;
+            keyState.Text=!device.Connected?"离线编辑   /   连接键盘后可读取当前配置。":live?"请先停止实时灯光输出。":"尚未读取   /   请先读取所选按键的配置。";
+            KeyExample();KeyButtons();
+        }
+        void KeyButtons(){
+            if(fetchKeys==null)return;
+            bool idle=!busy&&!closing;
+            bool can=idle&&device.Connected&&!live&&mapped>=60;
+            settingsBody.IsEnabled=idle;
+            fetchKeys.IsEnabled=can;applyKeys.IsEnabled=can&&keySnapshot!=null;
+            clearKeys.Visibility=keyMode==8?Visibility.Collapsed:Visibility.Visible;
+            clearKeys.IsEnabled=can&&keySnapshot!=null&&keySnapshot.Any(x=>x[4]!=0);
+            undoKeys.IsEnabled=can&&undoSource!=null;
+            if(!device.Connected&&keySnapshot!=null)TargetChanged();
+            if(idle&&device.Connected&&mapped<60)keyState.Text="键位映射不足，按键设置已锁定。";
+            else if(idle&&live)keyState.Text="请先停止实时灯光输出。";
+            else if(idle&&device.Connected&&keyState.Text=="请先停止实时灯光输出。")TargetChanged();
+        }
+        void KeyAction(Func<Task> f){
+            Run(async delegate {
+                try{await f();}
+                catch(Exception ex){keySnapshot=undoSource=undoTarget=null;keyState.Text=ex.Message;Log("按键设置 · "+ex.Message);}
+            });
+        }
+        bool PairMode{get{return keyMode==6||keyMode==7;}}
+        void ShowKeyMode(int mode){
+            keyMode=mode;paramsArea.Children.Clear();values.Clear();stages.Clear();outputs.Clear();
+            priority=travelType=secondKey=null;timeField=null;
+            for(int i=0;i<modes.Length;i++){
+                var b=modeTabs[i];b.BorderBrush=B(modes[i]==mode?AccentColor:LineColor);
+                b.Background=modes[i]==mode?ActionFill:B(Color.FromArgb(180,44,46,62));b.Foreground=B(modes[i]==mode?BackgroundColor:TextColor);
+            }
+            string[] descriptions={"","给四个输出键分别指定按下、保持、回弹的触发阶段。按行选择，未使用的行保持空白。","随按压深度依次触发三个输出，行程从浅到深设置。","短按和长按分别输出不同按键，分界时间可调。","按一次锁定输出，再按一次解除。","分别指定按下和松开时的输出。","同时按住两个方向时，由键盘决定保留哪一个。先选一对按键，再选择优先方式。","两键同时按下时，更深的键优先。两键都压到底时可同时触发。","标准触发使用固定键程。RT 可分别设置首次触发、再次下压和回弹距离。"};
+            keyHint.Text=descriptions[mode];bindInfo.Text="";
+            var line=new WrapPanel();firstKey=KeysMenu(4);Field(line,PairMode?"第一键":"目标按键",firstKey);
+            if(PairMode){
+                secondKey=KeysMenu(7);Field(line,"第二键",secondKey);
+                if(mode==6){
+                    priority=Dropdown(new[]{"后按优先","第一键优先","第二键优先","相互抵消"},0,160);
+                    Field(line,"冲突处理",priority);
+                    priority.SelectionChanged+=(s,e)=>KeyExample();
+                }
+                timeField=Input("0",118);Field(line,"延迟  0–50 ms",timeField);
+                var presets=new WrapPanel();
+                foreach(var pair in new[]{new[]{4,7},new[]{26,22},new[]{80,79},new[]{82,81}}){
+                    int i=Array.FindIndex(keyOptions,k=>k.Code==pair[0]),j=Array.FindIndex(keyOptions,k=>k.Code==pair[1]);
+                    presets.Children.Add(Button(KLabel(keyOptions[i])+"   /   "+KLabel(keyOptions[j]),()=>{firstKey.SelectedIndex=i;secondKey.SelectedIndex=j;}));
+                }
+                Add(paramsArea,Section("常用键对"),10);paramsArea.Children.Add(presets);
+                secondKey.SelectionChanged+=(s,e)=>TargetChanged();
+                bindInfo.Text="按键由设备布局定位。两端已有不同配对时会停止写入，解除绑定也会检查两端。";
+            }else{
+                if(mode==8){
+                    travelType=Dropdown(new[]{"标准触发","快速触发 RT"},0,155);
+                    Field(line,"触发模式",travelType);
+                }
+                if(mode>=3&&mode<=5){
+                    timeField=Input(mode==5?"0":"200",120);
+                    Field(line,mode==5?"延迟  0–50 ms":"时间  0–1000 ms",timeField);
+                }
+                var use=Button("使用画布选中的键",()=>{
+                    var keys=keyboard.Keys.Where(k=>k.Selected).ToList();
+                    if(keys.Count!=1||keys[0].Code==0){keyState.Text="请在灯光工作室单选一个标准按键。";return;}
+                    firstKey.SelectedIndex=Array.IndexOf(keyOptions,keys[0]);
+                });
+                use.Margin=new Thickness(8,20,0,8);line.Children.Add(use);
+            }
+            Add(paramsArea,line,10);
+            firstKey.SelectionChanged+=(s,e)=>TargetChanged();
+            if(mode==8){
+                var row=new WrapPanel();
+                foreach(string name in new[]{"普通触发","RT 首次","RT 按下","RT 抬起","起始死区","触底死区"}){
+                    var field=Input("",94);values.Add(field);Field(row,name+" mm",field);
+                }
+                Add(paramsArea,row,10);travelType.SelectionChanged+=(s,e)=>KeyExample();
+                bindInfo.Text="读取设备值后编辑。行程最高 3.400 mm，死区各 0–1 mm。保留轴体和校准参数。";
+            }else if(mode<=5){
+                var row=new WrapPanel();
+                if(mode==1||mode==2){
+                    for(int i=0;i<(mode==1?2:3);i++){
+                        var field=Input((mode==1?new[]{"1.5","3"}:new[]{"0.5","1","1.5"})[i],110);
+                        Field(row,"触发点 "+(i+1)+"  mm",field);values.Add(field);
+                    }
+                    Add(paramsArea,row,10);row=new WrapPanel();
+                }
+                int count=new[]{0,4,3,2,1,2}[mode];
+                for(int i=0;i<count;i++){
+                    var output=KeysMenu(mode==1?0:4+i,true);outputs.Add(output);
+                    if(mode==1){
+                        var flags=new CheckBox[7];stages.Add(flags);var strip=new WrapPanel();strip.Children.Add(output);
+                        for(int j=0;j<7;j++){
+                            var cb=new CheckBox{Content=new[]{"浅按","保持","深按","保持","回深","保持","回浅"}[j],Foreground=B(TextColor),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(3,0,8,2)};
+                            flags[j]=cb;strip.Children.Add(cb);
+                        }
+                        paramsArea.Children.Add(strip);
+                    }else Field(row,mode==3?(i==0?"短按":"长按"):mode==5?(i==0?"按下":"松开"):"输出 "+(i+1),output);
+                }
+                if(mode!=1)Add(paramsArea,row,8);
+                bindInfo.Text="仅配置标准键输出。其他类型的已有绑定会受到保护。";
+            }
+            TargetChanged();
+        }
+        void KeyExample(){
+            if(firstKey==null||firstKey.SelectedIndex<0)return;
+            string a=KLabel(keyOptions[firstKey.SelectedIndex]);
+            if(PairMode){
+                string b=KLabel(keyOptions[secondKey.SelectedIndex]);
+                keyExample.Text=a==b?"请选择不同的两个键":keyMode==7?a+"  +  "+b+"     /     比较按压深度，双触底时两键同时输出":
+                    "按住 "+a+" 再按 "+b+"    →    "+new[]{b,a,b,"无输出"}[priority.SelectedIndex]+"          按住 "+b+" 再按 "+a+"    →    "+new[]{a,a,b,"无输出"}[priority.SelectedIndex];
+            }else if(keyMode==8){
+                bool rt=travelType.SelectedIndex==1;
+                for(int i=0;i<values.Count;i++)values[i].IsEnabled=i>=4||(i==0?!rt:rt);
+                keyExample.Text=a+"    /    "+(rt?"快速触发 RT":"标准触发");
+            }else keyExample.Text=a+"    /    "+KeyProtocol.Names[keyMode];
+        }
+        KeyDef[] Targets(){
+            if(live||!device.Connected||mapped<60)throw new IOException("请先连接设备、确认键位映射并停止实时输出。");
+            var a=keyOptions[firstKey.SelectedIndex];var keys=PairMode?new[]{a,keyOptions[secondKey.SelectedIndex]}:new[]{a};
+            if(keys.Length==2&&keys[0]==keys[1])throw new IOException("请选不同的两个按键。");
+            foreach(var k in keys)if(k.Slot<0||device.KeyCodes[k.Slot]!=k.Code||device.KeyCodes.Count(c=>c==k.Code)!=1)
+                throw new IOException(KLabel(k)+" 是改键、重复或未匹配的键位。已阻止写入。");
+            return keys;
+        }
+        async Task<byte[][]> ReadCurrent(){
+            var keys=Targets();var result=new byte[keys.Length][];
+            for(int i=0;i<keys.Length;i++)result[i]=await device.ReadSetting(keys[i].Slot,keyMode==8?4:6);
+            return result;
+        }
+        void DisplaySetting(byte[][] data){
+            var p=data[0];
+            if(keyMode==8){
+                travelType.SelectedIndex=p[4];int[] offsets={5,9,11,13,15,17};
+                for(int i=0;i<6;i++)values[i].Text=(AuroraDevice.U16(p,offsets[i])/1000m).ToString("0.000",CultureInfo.InvariantCulture);
+            }else if(p[4]!=0){
+                if(PairMode){
+                    if(p[4]==keyMode){
+                        timeField.Text=AuroraDevice.U16(p,11).ToString();
+                        if(keyMode==6)priority.SelectedIndex=p[13];
+                    }
+                }else{
+                    for(int i=0;i<outputs.Count;i++){
+                        int code=AuroraDevice.U16(p,5+i*2);
+                        int index=Array.FindIndex(keyOptions,k=>k.Code==code);
+                        if(index<0&&code!=0)throw new IOException("含不支持的组合键，保留原绑定。");
+                        outputs[i].SelectedIndex=index+1;
+                        if(keyMode==1)for(int j=0;j<7;j++)stages[i][j].IsChecked=(p[13+i]&KeyProtocol.Bits[j])==KeyProtocol.Bits[j];
+                    }
+                    for(int i=0;i<values.Count;i++)values[i].Text=(AuroraDevice.U16(p,(keyMode==1?17:11)+2*i)/1000m).ToString("0.000",CultureInfo.InvariantCulture);
+                    if(timeField!=null)timeField.Text=AuroraDevice.U16(p,p.Length-2).ToString();
+                }
+            }
+            KeyExample();
+        }
+        async Task ReadKeys(){
+            keySnapshot=undoTarget=undoSource=null;keyState.Text="正在读取…";
+            var result=await ReadCurrent();var keys=Targets();
+            string desc=keyMode==8?(result[0][4]==1?"RT 快速触发":"标准触发"):String.Join(" / ",result.Select(x=>KeyProtocol.Names[x[4]]));
+            try{
+                KeyProtocol.CheckBinding(result,keyMode);
+                if(PairMode&&result[0][4]!=0&&result.Where((p,i)=>AuroraDevice.U16(p,7)!=keys[i].Code).Any())
+                    throw new IOException("此配对包含自定义输出键，保留原配置。");
+                DisplaySetting(result);
+            }catch(Exception e){throw new IOException(desc+"  ·  "+e.Message);}
+            keySnapshot=result;
+            keyState.Text=String.Join(" + ",keys.Select(KLabel))+"    /    已读取   ·   "+desc;Log(keyState.Text);
+        }
+        static int TravelValue(TextBox field){
+            decimal v;
+            if(!decimal.TryParse(field.Text.Trim(),NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out v)||v<0||v>3.4m||v*1000!=Decimal.Truncate(v*1000))
+                throw new ArgumentException("行程请填写 0–3.400 mm，最多三位小数。");
+            return (int)(v*1000);
+        }
+        byte[][] BuildSetting(KeyDef[] keys,bool clear){
+            if(clear)return keys.Select(k=>KeyProtocol.Header(k.Slot,6,0)).ToArray();
+            int ms=0;
+            if(timeField!=null&&!int.TryParse(timeField.Text,out ms))throw new ArgumentException("时间请填写整数毫秒。");
+            var a=keys[0];
+            if(PairMode)return KeyProtocol.Pair(a.Slot,keys[1].Slot,a.Code,keys[1].Code,keyMode,priority==null?0:priority.SelectedIndex,ms);
+            int[] mm=keyMode==8?null:values.Select(TravelValue).ToArray();
+            if(keyMode==8){
+                bool rt=travelType.SelectedIndex==1;
+                mm=values.Select((v,i)=>(i>=4||(i==0?!rt:rt))?TravelValue(v):0).ToArray();
+                return new[]{KeyProtocol.Travel(keySnapshot[0],rt,mm[0],mm[1],mm[2],mm[3],mm[4],mm[5])};
+            }
+            int[] codes=outputs.Select(o=>o.SelectedIndex<=0?0:(int)keyOptions[o.SelectedIndex-1].Code).ToArray();
+            var bits=stages.Select(row=>row.Select((cb,i)=>cb.IsChecked==true?KeyProtocol.Bits[i]:0).Sum()).ToArray();
+            return new[]{KeyProtocol.Single(a.Slot,keyMode,codes,mm,bits,ms)};
+        }
+        async Task ApplyKeys(bool clear,bool undo){
+            var keys=Targets();var old=keySnapshot;
+            if(old==null)throw new IOException("请先读取配置。");
+            byte[][] next;
+            try{next=undo?undoTarget:BuildSetting(keys,clear);}
+            catch(Exception e){keyState.Text=e.Message;return;}
+            if(next==null||undo&&!KeyProtocol.Equal(old,undoSource))throw new IOException("无法撤销，请重新读取。");
+            if(KeyProtocol.Equal(next,old)){keyState.Text="已与设备一致，无需写入。";return;}
+            string target=String.Join(" + ",keys.Select(KLabel));
+            string change=undo?"撤销上次应用":clear?"解除高级绑定":KeyProtocol.Names[keyMode];
+            string summary=target+"   ·   "+change;
+            if(!undo&&!clear){
+                if(keyMode==6)summary+="  /  "+priority.SelectedItem;
+                if(timeField!=null)summary+="  /  "+timeField.Text+" ms";
+                if(outputs.Count>0)summary+="\n输出    "+String.Join("  /  ",outputs.Select(o=>o.SelectedItem.ToString()));
+                if(keyMode==8)summary+="\n"+travelType.SelectedItem;
+                if(values.Count>0)summary+="\n行程    "+String.Join("  /  ",values.Where((v,i)=>keyMode!=8||i>=4||(i==0?travelType.SelectedIndex==0:travelType.SelectedIndex==1)).Select(v=>v.Text))+" mm";
+            }
+            if(MessageBox.Show(this,summary+"\n\n将修改键盘当前配置，并逐键回读。请勿在写入时拔线。","确认按键配置",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            keyWriting=true;keyState.Text="正在复查、写入并回读…";
+            try{
+                await KeyProtocol.Commit(old,next,ReadCurrent,device.WriteSetting);
+                keySnapshot=next;undoSource=undo?null:next;undoTarget=undo?null:old;
+                DisplaySetting(next);
+                keyState.Text=target+"    /    "+change+"  ·  回读一致"+(undo?"":"，切换目标或重新读取前可撤销。");
+                Log(keyState.Text);
+            }finally{keyWriting=false;}
+        }
+        void TestKeyUI(){
+            var keys=new[]{new KeyDef("A",4,0,0,1){Slot=43},new KeyDef("D",7,0,0,1){Slot=45}};
+            foreach(int mode in modes){
+                ShowKeyMode(mode);
+                if(applyKeys.IsEnabled||clearKeys.IsEnabled||fetchKeys.IsEnabled)throw new Exception("offline key controls");
+                if(mode==6){
+                    priority.SelectedIndex=3;
+                    if(!keyExample.Text.Contains("无输出"))throw new Exception("priority label");
+                }
+                if(mode==8){
+                    keySnapshot=new[]{KeyProtocol.Travel(KeyProtocol.Header(43,4,8),true,0,700,40,25,10,20)};
+                    DisplaySetting(keySnapshot);
+                    if(!KeyProtocol.Equal(keySnapshot,BuildSetting(keys,false)))throw new Exception("RT read/edit round trip");
+                    if(values[0].IsEnabled||!values[1].IsEnabled)throw new Exception("RT fields");
+                }else{
+                    if(mode==1){outputs[0].SelectedIndex=2;stages[0][3].IsChecked=true;}
+                    var p=BuildSetting(keys,false);
+                    ShowKeyMode(mode);DisplaySetting(p);
+                    if(!KeyProtocol.Equal(p,BuildSetting(keys,false)))throw new Exception("advanced read/edit round trip "+mode);
+                }
+            }
+            ShowKeyMode(6);
+        }
+    }
+}
+
+

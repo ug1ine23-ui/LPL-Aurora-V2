@@ -1,0 +1,8 @@
+Cape.ico
+ui-errors.txt
+*.log
+*.tmp
+*.dat
+*.aurora
+.vs/
+QA/
