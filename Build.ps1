@@ -4,7 +4,7 @@ $wpf = Join-Path $base 'WPF'
 $compiler = Join-Path $base 'csc.exe'
 if (-not (Test-Path -LiteralPath $compiler)) { throw 'Windows .NET Framework C# compiler is unavailable.' }
 $src = Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' | ForEach-Object FullName
-$exe = Join-Path $PSScriptRoot 'LPL-Aurora-V2-v0.30.2.exe'
+$exe = Join-Path $PSScriptRoot 'LPL-Aurora-V2-v0.31.1.exe'
 $resource = @()
 $sponsor = Join-Path $PSScriptRoot 'sponsor.jpg'
 if (-not (Test-Path -LiteralPath $sponsor -PathType Leaf)) { throw 'Sponsor image missing.' }

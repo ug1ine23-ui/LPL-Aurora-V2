@@ -109,7 +109,13 @@ namespace AuroraLite {
         static Grid Columns(double a,double b){var g=new Grid();g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(a,GridUnitType.Star)});g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(b,GridUnitType.Star)});return g;}
         void BuildWindow(){var root=new Grid{Background=PageFill};root.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(210)});root.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});Content=root;
             wallShade=new Border{IsHitTestVisible=false};Grid.SetColumnSpan(wallShade,2);root.Children.Add(wallShade);
-            var rail=new DockPanel{Background=RailFill,LastChildFill=true,Margin=new Thickness(0)};root.Children.Add(rail);var logo=BrandHeader();DockPanel.SetDock(logo,Dock.Top);rail.Children.Add(logo);var foot=Stack();foot.Margin=new Thickness(14,10,14,16);foot.Children.Add(BuildLoginOption());foot.Children.Add(DeviceBadge());DockPanel.SetDock(foot,Dock.Bottom);rail.Children.Add(foot);var menu=Stack();menu.Margin=new Thickness(13,0,13,0);rail.Children.Add(Scroll(menu));
+            var rail=new DockPanel{Background=RailFill};root.Children.Add(rail);
+            var logo=BrandHeader();DockPanel.SetDock(logo,Dock.Top);rail.Children.Add(logo);
+            // 固定在菜单滚动区外 / Keep the reference visible on every page.
+            var foot=Stack();foot.Margin=new Thickness(14,6,14,10);
+            foot.Children.Add(BuildLoginOption());foot.Children.Add(ShortcutCard());
+            DockPanel.SetDock(foot,Dock.Bottom);rail.Children.Add(foot);
+            var menu=Stack();menu.Margin=new Thickness(13,0,13,0);rail.Children.Add(Scroll(menu));
             AddNavigation(menu,GuidePage,"M11,2 L14,8 20,11 14,14 11,20 8,14 2,11 8,8 Z");
             GroupLabel(menu,"灯光创作");AddNavigation(menu,"灯光工作室","M4,4 H18 Q20,4 20,6 V16 Q20,18 18,18 H4 Q2,18 2,16 V6 Q2,4 4,4 Z M6,8 h.7 M10.6,8 h.7 M15.2,8 h.7 M6,11 h.7 M10.6,11 h.7 M15.2,11 h.7 M7,14.3 H15");
             AddNavigation(menu,Lab,"M11,1 L20,6 V16 L11,21 L2,16 V6 Z M2,6 L11,11 20,6 M11,11 V21");
@@ -118,6 +124,18 @@ namespace AuroraLite {
             GroupLabel(menu,"设备管理");AddNavigation(menu,"性能设置","M3,6 H7 M12,6 H19 M3,16 H11 M16,16 H19 M12,6 A2.5,2.5 0 1 1 7,6 A2.5,2.5 0 1 1 12,6 M16,16 A2.5,2.5 0 1 1 11,16 A2.5,2.5 0 1 1 16,16");
             AddNavigation(menu,CheckPage,"M2,4 H20 V18 H2 Z M6,10 L10,14 16,8");
             AddNavigation(menu,"设备与日志","M4,3 H18 V19 H4 Z M8,8 L11,11 8,14 M12,14 H15");
+            bool compactRail=false;
+            rail.SizeChanged+=(sender,args)=>{
+                bool compact=args.NewSize.Height<870;
+                if(compact==compactRail)return;
+                compactRail=compact;
+                logo.Margin=new Thickness(19,compact?6:20,10,compact?5:20);
+                foreach(var item in nav.Values){
+                    item.MinHeight=compact?30:42;item.Margin=new Thickness(0,0,0,compact?0:4);
+                }
+                foreach(var group in menu.Children.OfType<DockPanel>())
+                    group.Margin=new Thickness(15,compact?4:16,12,compact?2:9);
+            };
             var content=new Grid{Margin=new Thickness(24,21,24,12)};content.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});content.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});Grid.SetColumn(content,1);root.Children.Add(content);
             var top=new Grid{Margin=new Thickness(0,0,0,15)};top.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});top.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});var heading=Stack();pageTitle=Text("灯光控制台",28,true);heading.Children.Add(pageTitle);detail=Sub("AURORA65-V2    /    本地工作室");heading.Children.Add(detail);top.Children.Add(heading);var actions=Row();actions.VerticalAlignment=VerticalAlignment.Center;status=Text("●  未连接",13,true,SubColor);status.Margin=new Thickness(0,0,15,7);actions.Children.Add(status);actions.Children.Add(Button("外观",OpenAppearance));actions.Children.Add(Button("赞助开发 ♥",ShowSponsor));actions.Children.Add(Button("固件更新 ↗",OfficialUpdate));
             var warning=HelpDot("需要更新固件吗？","如果键盘目前使用正常，我们强烈建议保留当前稳定版本，不要只为追新而频繁刷写固件。\n\n如果新版修复了你遇到的问题，或官方发布了重要安全更新，再核对键盘型号和更新说明，按官方指引操作。");
@@ -708,10 +726,10 @@ namespace AuroraLite {
                 for(int i=0;i<67;i++)if("WASD".Contains(keyboard.Keys[i].Label)){ObserveSample(i,625,1);ObserveSample(i,1275,1);if(keyboard.Keys[i].Label!="D")ObserveSample(i,0,0);}
                 RefreshCheck();checkText.Text="离线演示    /    示例数据，不代表实机读数";
             }
-            if(page!=null&&page.StartsWith("intro-")){PlayIntro(false);intro.SetValue(CapeIntro.TimeProperty,double.Parse(page.Substring(6),CultureInfo.InvariantCulture));}bool sponsor=page=="sponsor";var root=sponsor?SponsorPanel(()=>{}):(FrameworkElement)Content;
-            if(sponsor){System.Windows.Documents.TextElement.SetFontFamily(root,FontFamily);System.Windows.Documents.TextElement.SetFontSize(root,FontSize);}
+            if(page!=null&&page.StartsWith("intro-")){PlayIntro(false);intro.SetValue(CapeIntro.TimeProperty,double.Parse(page.Substring(6),CultureInfo.InvariantCulture));}bool sponsor=page=="sponsor",shortcuts=page=="shortcuts";var root=shortcuts?ShortcutGuide(()=>{}):sponsor?SponsorPanel(()=>{}):(FrameworkElement)Content;
+            if(sponsor||shortcuts){System.Windows.Documents.TextElement.SetFontFamily(root,FontFamily);System.Windows.Documents.TextElement.SetFontSize(root,FontSize);}
             if(page=="tourlook"||page=="tourlooksmall"){ApplyAppearance(new Look{Theme=1});OpenAppearance();}if(!sponsor&&currentPage!=Lab){if(currentPage==ArtMode)PreviewArt();DrawLab(1,0,AudioSnapshot.Silence,stripMode.SelectedIndex==0?effect:(string)stripMode.SelectedItem,false);}
-            bool compact=page=="tourlooksmall"||page=="toursmall"||page=="checksmall"||page=="perfsmall"||page=="labsmall"||page=="artsmall"||page=="compact"||page=="compactstudio";int width=sponsor?632:compact?964:1360,height=sponsor?866:compact?680:900;
+            bool compact=page=="tourlooksmall"||page=="toursmall"||page=="checksmall"||page=="perfsmall"||page=="labsmall"||page=="artsmall"||page=="compact"||page=="compactstudio";int width=shortcuts?720:sponsor?632:compact?964:1360,height=shortcuts?575:sponsor?866:compact?680:900;
             root.Measure(new Size(width,height));root.Arrange(new Rect(0,0,width,height));root.UpdateLayout();var bmp=new System.Windows.Media.Imaging.RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);bmp.Render(root);var png=new System.Windows.Media.Imaging.PngBitmapEncoder();png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));using(var file=File.Create(path))png.Save(file);timer.Stop();tray.Dispose();}
         public void OfflineCloseTest(string path){
             // A hidden window plus simulated in-flight work, no HID, no visible desktop interaction.

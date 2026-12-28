@@ -10,14 +10,14 @@ using System.Reflection;
 
 [assembly: AssemblyTitle("LPL极光V2驱动")]
 [assembly: AssemblyProduct("LPL极光V2驱动")]
-[assembly: AssemblyVersion("0.30.2.0")]
-[assembly: AssemblyFileVersion("0.30.2.0")]
-[assembly: AssemblyInformationalVersion("0.30.2")]
+[assembly: AssemblyVersion("0.31.1.0")]
+[assembly: AssemblyFileVersion("0.31.1.0")]
+[assembly: AssemblyInformationalVersion("0.31.1")]
 
 namespace AuroraLite {
     // 同一个图标资源用于侧栏、窗口和托盘 / One asset for every display scale.
     internal static class Brand {
-        public const string Version = "0.30.2";
+        public const string Version = "0.31.1";
         public static readonly BitmapSource Cape;
         public static readonly BitmapSource Small;
         public static readonly Geometry Wordmark;

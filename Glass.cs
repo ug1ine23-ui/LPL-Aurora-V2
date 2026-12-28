@@ -58,11 +58,99 @@ namespace AuroraLite {
             line.Children.Add(t);line.Children.Add(new Border{Height=1,VerticalAlignment=VerticalAlignment.Center,Background=B(Tone("26B1BDD4"))});
             menu.Children.Add(line);
         }
-        static UIElement DeviceBadge(){
-            var box=Stack();var title=Text("AURORA  65  V2",13,true);title.Foreground=ThemeLight;
-            Add(box,title,6);box.Children.Add(Sub("67 键    ·    RGB 点阵"));
-            return new Border{Background=B(Tone("9D1D2030")),BorderBrush=GlassEdge,BorderThickness=T(1),CornerRadius=new CornerRadius(11),
-                Padding=new Thickness(14,12,8,12),Child=box};
+        // 65 V2 600 v0.2.0.0 默认布局 / Static reference only. Never hook keys or change the keyboard.
+        Border ShortcutCard(){
+            var box=Stack();
+            var heading=new DockPanel();
+            heading.Children.Add(Text("默认快捷键",13,true));
+            var more=Button("更多  ↗",ShowShortcuts);
+            more.Margin=T(0);more.Padding=new Thickness(5,1,5,1);more.FontSize=11;
+            more.HorizontalAlignment=HorizontalAlignment.Right;more.Foreground=ThemeLight;
+            more.ToolTip="查看配置、系统和媒体组合键";
+            heading.Children.Add(more);box.Children.Add(heading);
+            box.Children.Add(new Border{Height=1,Background=B(Tone("32B1BDD4")),Margin=new Thickness(0,5,0,1)});
+            AddShortcut(box,"↑  ↓","调亮 / 调暗");
+            AddShortcut(box,"←  →","减速 / 加速");
+            AddShortcut(box,"R","主键盘灯效");
+            AddShortcut(box,"Enter","主键盘换色");
+            AddShortcut(box,"T","背后灯效");
+            AddShortcut(box,"O / P","点阵模式/颜色");
+            AddShortcut(box,"Win","锁定 / 解锁");
+            AddShortcut(box,"1–9, 0","F1–F10");
+            AddShortcut(box,"− / =","F11 / F12");
+            AddShortcut(box,"Ins","反引号  `");
+            return new Border{Background=GlassFill,BorderBrush=GlassEdge,BorderThickness=T(1),
+                CornerRadius=new CornerRadius(11),Padding=new Thickness(10,8,10,9),Child=box,
+                ToolTip="按住 Fn，再按其中一个键。默认键位随固件和改键设置而异。"};
+        }
+        static void AddShortcut(StackPanel box,string key,string action,string modifier="Fn"){
+            var row=new DockPanel{Margin=new Thickness(0,modifier=="Fn"?3:6,0,0)};
+            var fn=Text(modifier,12,true);fn.Foreground=ThemeLight;
+            row.Children.Add(new Border{Child=fn,Background=ActiveFill,BorderBrush=ThemeEdge,
+                BorderThickness=T(1),CornerRadius=new CornerRadius(4),Padding=new Thickness(4,1,4,1)});
+            var plus=Sub("+");plus.Margin=new Thickness(4,0,4,0);row.Children.Add(plus);
+            var cap=Text(key,12,true);cap.HorizontalAlignment=HorizontalAlignment.Center;
+            row.Children.Add(new Border{Child=cap,MinWidth=38,Padding=new Thickness(2,0,2,0),Background=B(Tone("16D6DFF9")),
+                BorderBrush=B(Tone("3EB4BFDE")),BorderThickness=T(1),CornerRadius=new CornerRadius(4)});
+            var label=Text(action,12,true);label.HorizontalAlignment=HorizontalAlignment.Right;
+            row.Children.Add(label);box.Children.Add(row);
+        }
+        FrameworkElement ShortcutGuide(Action close){
+            var body=Stack();body.Margin=new Thickness(22,18,22,14);
+            var header=new DockPanel{Margin=new Thickness(0,0,0,6)};
+            header.Children.Add(Text("键盘快捷键",22,true));
+            var done=Button("关闭",close);done.HorizontalAlignment=HorizontalAlignment.Right;done.Margin=T(0);
+            header.Children.Add(done);body.Children.Add(header);
+            body.Children.Add(Sub("极光 65 V2  ·  600 版默认键位    /    斜线表示任选一个键，按顺序对应右侧功能。"));
+            var columns=Columns(1,1);columns.Margin=new Thickness(0,16,0,0);body.Children.Add(columns);
+            var left=Stack();var right=Stack();Grid.SetColumn(right,1);
+            left.Margin=new Thickness(0,0,6,0);right.Margin=new Thickness(6,0,0,0);
+            columns.Children.Add(left);columns.Children.Add(right);
+            var light=Stack();light.Children.Add(Section("板载灯光"));
+            AddShortcut(light,"↑ / ↓","主键盘调亮 / 调暗");
+            AddShortcut(light,"← / →","灯效减速 / 加速");
+            AddShortcut(light,"R","切换主键盘灯效");
+            AddShortcut(light,"Enter","切换主键盘颜色");
+            AddShortcut(light,"T","切换背后灯条效果");
+            AddShortcut(light,"O","切换下方点阵效果");
+            AddShortcut(light,"P","切换下方点阵颜色");
+            left.Children.Add(Glass(light,false));
+            var keys=Stack();keys.Children.Add(Section("功能键与系统"));
+            AddShortcut(keys,"1–9 / 0","F1–F9 / F10");
+            AddShortcut(keys,"− / =","F11 / F12");
+            AddShortcut(keys,"Ins","反引号  `");
+            AddShortcut(keys,"Win","锁定 / 解锁 Win 键");
+            AddShortcut(keys,"Z / X / C / V","切换配置 1 / 2 / 3 / 4");
+            AddShortcut(keys,"A / S","长按 3 秒切换 Win / Mac");
+            AddShortcut(keys,"I","网页驱动（部分版本）");
+            left.Children.Add(Glass(keys,false));
+            var media=Stack();media.Children.Add(Section("媒体与音量"));
+            var note=Sub("先按住 Fn，再按住右 Alt，最后按对应键。");note.Margin=new Thickness(0,7,0,3);media.Children.Add(note);
+            const string alt="Fn + 右 Alt";
+            AddShortcut(media,"6","停止播放",alt);
+            AddShortcut(media,"7 / 9","上一曲 / 下一曲",alt);
+            AddShortcut(media,"8","播放 / 暂停",alt);
+            AddShortcut(media,"0","静音 / 取消静音",alt);
+            AddShortcut(media,"− / =","音量减 / 加",alt);
+            right.Children.Add(Glass(media,false));
+            var apps=Stack();apps.Children.Add(Section("Windows 快速启动"));
+            AddShortcut(apps,"1","文件资源管理器",alt);
+            AddShortcut(apps,"2","浏览器主页",alt);
+            AddShortcut(apps,"3","邮件",alt);
+            AddShortcut(apps,"4","计算器",alt);
+            AddShortcut(apps,"5","媒体控制（视系统而定）",alt);
+            var hint=Sub("启动结果取决于 Windows 的默认应用。");hint.Margin=new Thickness(0,9,0,0);apps.Children.Add(hint);
+            right.Children.Add(Glass(apps,false));
+            body.Children.Add(Sub("灯光按键控制键盘自带的灯效。若软件正在实时输出，请先停止同步再试。不同固件或自定义配置可能改变键位。"));
+            return new Border{Background=B(BackgroundColor),Child=Scroll(body)};
+        }
+        void ShowShortcuts(){
+            var w=new Window{Title="Aurora Lite · 默认快捷键",Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,
+                Width=746,Height=Math.Min(622,SystemParameters.WorkArea.Height-20),ResizeMode=ResizeMode.NoResize,
+                Background=B(BackgroundColor),FontFamily=FontFamily,FontSize=FontSize,ShowInTaskbar=false};
+            w.Content=ShortcutGuide(w.Close);
+            w.PreviewKeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Escape){e.Handled=true;w.Close();}};
+            w.ShowDialog();
         }
         static FrameworkElement KeyboardStage(FrameworkElement keys){
             var stage=new Grid{Margin=new Thickness(0,8,0,10),ClipToBounds=true};
