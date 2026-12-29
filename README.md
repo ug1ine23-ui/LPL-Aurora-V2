@@ -1,60 +1,80 @@
-# LPL极光V2驱动
+# MANTELLO 1.0.2 测试版
 
-**Aurora Lite v0.31.1 测试版** · Windows x64 · 极光 65 V2（AURORA65-V2）
+Windows x64 键盘灯光与按键设置工具，适配 IPI 极光 65 V2（AURORA65-V2）。第三方项目，与设备厂商无隶属关系。
 
-用于控制主键盘、下灯条和背后灯条的第三方桌面工具，支持灯条文字、手绘点阵、音乐律动、3D 预览、按键测试和性能设置。仅适配上述型号，与厂商无隶属关系。
+**[下载 Windows x64 运行包](https://github.com/ug1ine23-ui/LPL-Aurora-V2/raw/refs/heads/main/MANTELLO-Windows-x64-1.0.2.zip)**　·　[直接下载 EXE](https://github.com/ug1ine23-ui/LPL-Aurora-V2/raw/refs/heads/main/MANTELLO-1.0.2.exe)　·　[下载本版源码](https://github.com/ug1ine23-ui/LPL-Aurora-V2/raw/refs/heads/main/MANTELLO-1.0.2-Source.zip)
 
-## 下载与使用
+[使用说明](使用说明.txt)　·　[查看手绘截图](docs/MANTELLO-1.0.2-Draw.jpg)　·　[验证记录](验证记录.txt)　·　[维护指南](维护指南.md)
 
-[下载 Windows x64 压缩包](https://github.com/ug1ine23-ui/LPL-Aurora-V2/raw/refs/heads/main/LPL-Aurora-V2-v0.31.1-Windows-x64.zip) · [直接下载 EXE](https://github.com/ug1ine23-ui/LPL-Aurora-V2/raw/refs/heads/main/LPL-Aurora-V2-v0.31.1.exe) · [使用说明](使用说明.txt)
+## 第一次打开
 
-1. 将 EXE 存到固定目录。若旧版在运行，先右键托盘图标，选择「退出并恢复原灯效」。
-2. 插入键盘，打开程序，检查右上角的连接状态。连接失败时，先关闭占用设备的其他驱动，再点「重新连接」。
-3. 进入「灯条设计」，选择主键盘、下灯条或背后灯条。输入文字、选择颜色，再点「同步键盘与两条灯带」。
-4. 想在登录 Windows 时恢复灯效，可勾选左下角「开机自启并同步」，并成功同步一次。移动程序或更换版本后，请在新位置重新开启此选项。
+1. 已在用旧版时，先保存方案，再右键托盘图标选择「退出并恢复原灯效」。只点窗口的 × 会缩到托盘。新旧版共用配置。
+2. 解压运行包，双击里面唯一的 **MANTELLO.exe**。也可以直接下载单个 EXE，放在固定目录运行。两种方式任选一种。需要 Windows x64 和 .NET Framework 4.8，程序未签名。
+3. 检查右上角的连接状态。连接失败时先关闭其他占用设备的驱动，再点「重新连接」。未连接时可以预览。
+4. 在「调整颜色」分别选择主键盘、下灯条或背后灯条。确认效果后点「同步键盘与两条灯带」。开启同步后，调色和手绘会实时输出。退出同步可点「停止并恢复灯效」。
 
-关闭窗口会缩到托盘，灯效继续运行。完全退出会尝试恢复原灯效。动态灯效需要程序在后台运行。修改按键设置前请先读取当前配置，写入过程中请勿拔线。
+## 1.0.2 灯条手绘
 
-## 本次更新
+选择一条灯带，点「清空重画」，再选颜色。左键点亮，按住拖动连画，右键擦除。「撤销」可退回上一笔，也能撤销清空。开始绘制后，换色默认只改画笔。想保留灯效就点「保存方案」。
 
-左下角常驻 10 行常用快捷键。点击「更多」可看灯光、功能键、配置切换和媒体键，按 Esc 关闭。斜线代表分别按键，按左到右的顺序对应各功能。
+| 灯区 | 设备报告的布局 | 手绘操作 |
+| --- | --- | --- |
+| 下灯条 | 4 排 × 98 列，共 392 格 | 查看排、列和已画格数，可放大画布 |
+| 背后灯条 | 1 排，12 个控制点 | 按编号逐点编辑，独立保留图案 |
 
-按住 Fn
-- ↑ / ↓ 调亮或调暗主键盘，← / → 减慢或加快灯效。
-- R 切换主键盘灯效，Enter 切换主键盘颜色。T 切换背后灯条效果，O 和 P 分别切换下方点阵的效果与颜色。
-- 1 到 9 和 0 分别对应 F1 到 F10，减号和等号对应 F11 和 F12，Ins 对应反引号。
-- Win 锁定或解锁 Windows 键。Z、X、C、V 分别切换板载配置 1 到 4。
-- A 或 S 长按约 3 秒切换到 Windows 或 Mac 布局。I 在部分版本上打开网页驱动。
+只有设备报告的行列与目标唯一匹配时才能同步该灯条。背后控制点数不代表物理灯珠数。已通过 6,464 组离线单点与封包检查，实际发光位置和方向仍需实机验证。
 
-先按住 Fn，再按住右 Alt
-- 6 停止播放，7 上一曲，8 播放或暂停，9 下一曲，0 静音或恢复。减号降低音量，等号提高音量。
-- Windows 下 1 到 5 依次对应文件资源管理器、浏览器主页、邮件、计算器和媒体控制，是否响应取决于系统和默认应用。
+<details>
+<summary>展开查看点亮一格、四角定位和背面分区截图</summary>
 
-参考极光 65 V2 600 版固件 0.2.0.0 的默认键位与 USB HID 用途表。组合键尚未在实机逐项确认，其他固件、改键或系统模式可能不同。软件实时输出可能覆盖板载灯效，试灯前先停止同步。查看快捷键不会写入键盘。
+<img src="docs/MANTELLO-1.0.2-Draw.jpg" alt="MANTELLO 灯条手绘离线截图" width="450">
 
-## 此前更新
+</details>
 
-- 修复切换到音乐渐变等灯效时程序退出的问题，支持在音乐列表中选择全部 16 种音频模式。轴体触发与行程采样不同步时，会注明未采到触发时的行程。
+## 其他功能
 
-- 修复打开外观或切换主题时可能出现的闪退。
-- 「开始实体测试」在窗口处于前台时额外核对同型号键盘顶排 15 键的按下信号。仅收到按键信号时单独标注，不推算轴体行程。退出测试释放监听，不保存输入。此项仍需实机验证。
-- 赞助页加入 DARKMAMIA 的手工作品，点击预览可放大，按 Esc 返回。作者信息和自愿赞助二维码位于下方。
-- 沿用 v0.29.0 的断连提醒。意外断连后插好键盘，点「重新连接」继续同步。手动断开不会弹提醒。
+- 「键盘总览」查看分层和键帽外观。「3D 试灯」旋转检查配色。内部结构为示意。
+- 「音乐联动」使用所选播放设备的系统音频，可先试听。开启实时灯效后需要程序在后台运行。
+- 「按键设置」先读取设备数据，再调整触发点、死区和高级绑定。应用时请勿拔线。修改前建议备份原设置。
+- 「设备与连接」按实际报告查看灯区参数。未读到的参数不代表实机值。左下角常驻 Fn 快捷键，点「更多」查看完整说明。
+- 如需登录 Windows 时恢复灯效，请在固定目录中打开新版，启用「开机自启并同步」并成功同步一次。
 
-## 适用范围与验证
+## 下载校验
 
-本版完成了离线自检、界面测试和退出测试。在实际绘制窗口后验证了八个页面的主题切换，顶排已进行模拟检查。实机 67 键、USB 拔插、休眠唤醒及不同固件的兼容性仍需验证。EXE 未签名。音乐功能使用所选播放设备的系统音频。个人设计和同步记录保存在当前 Windows 用户的本机目录。
+Windows 运行包的 SHA-256 为 `65d31483ec90d7d029c1c81a477e0fd5dae4ce9b7eaec5da788bdedcf19eeb44`。
 
-## 从源码构建
+单独下载的 EXE 与运行包内的程序内容相同，SHA-256 为 `b83868fcfe912e5d7c9c72de7d188661c10f83c3cc5b9db2711a19b56ac641b5`。
 
-在安装了 .NET Framework 4.8 的 Windows x64 电脑上，从仓库根目录运行 PowerShell 脚本。脚本会编译程序、嵌入图标和图片并执行自检。
+## 构建与验证
 
-```powershell
-.\Build.ps1
-.\LPL-Aurora-V2-v0.31.1.exe --ui-test ui-errors.txt
-```
+在解压后的源码目录用 Windows PowerShell 或 PowerShell 7 运行以下命令。需要 .NET Framework 4.8 自带的 C# 编译器和 WPF 库。
 
-本次提供的 EXE 的 SHA-256 校验值为 `7dcb9815de32952011e6f06a5825911ac61b863a3544a057756de398f1a07c6d`。
+    .\Build.ps1
+    .\qa\Run.ps1 -Intervals 4
+    .\qa\CheckControls.ps1
 
-软件作者 Mantello · 抖音号 51626874952  
-手工作品 DARKMAMIA · 抖音搜索 DARKMAMIA
+Build.ps1 构建单个 MANTELLO.exe 并执行 --self-test。qa/Run.ps1 启动离屏检查程序，验证隐藏和恢复。使用 -Version both -OldExe 加上本机可信的 MANTELLO 1.0.1 可执行文件完整路径可以对照测试。
+
+    $exe = (Resolve-Path .\MANTELLO.exe).Path
+    foreach ($test in '--ui-test','--close-test') {
+        $p = Start-Process -FilePath $exe -ArgumentList $test,"$test.txt" -WindowStyle Hidden -Wait -PassThru
+        if ($p.ExitCode -ne 0) { throw "$test failed" }
+    }
+
+--preview 接输出文件路径和页面名生成离线 PNG。支持 colors、single、ice、rt、audio、overview、lab、colorsmall、perfsmall 和 compact。加 @125 或 @150 可检查高 DPI 离屏渲染。audio 和 compact 注入合成频谱。直接运行无参数程序会尝试连接设备。
+
+qa/CheckControls.ps1 用独立进程执行八组离屏交互测试，逐个保存界面和过渡帧。用 -Scenes keys,extra 可只测按键和设备历史样本。输出到 qa/review-时间，未打入运行包。
+
+## 工程说明
+
+- Brand.cs、CapeIntro.cs、Glass.cs 和 ThemeFollow.cs 负责标志、启动过渡、磨砂侧栏和配色。
+- 拾取依照 Visuals.cs 的 67 键布局。FrostView.cs 分开计算顶面的拾取与下方的发光区域。StudioInteraction.cs 管理单键调色和触发目标。自由旋转使用 Keyboard3D.cs 的网格。
+- TriggerEditor.cs 和 TravelDial.cs 只修改编辑值。KeyStudio.cs、KeyProtocol.cs 负责读取、校验、确认和回读。行程条显示表单数值。
+- MusicMeter.cs 复用五频分组。Idle.cs 负责停止显示和释放模型，TraySession.cs 保留单实例与后台输出。
+- 保留旧版内部命名、设备识别、启动项路径和 .aurora 格式。docs/0.33.4-history.txt 保存基线历史，其中的旧名、构建命令和测试记录只供追溯。
+
+## 素材与适用范围
+
+media 包含本项目宣传片转制的键盘和旋钮贴图。art、Model.py、keys.tsv 和 Moshuang.blend 为前版分层与外观素材。发布包只需一个程序。此源码包不含整套宣传片制作工程。
+
+外观、键帽顶面反光和四排点阵参考用户实拍，客服截图确认 Cherry 原厂高度、6.25U 空格和下灯位。内部结构、材料顺序和背面按示意处理。个人照片和聊天截图不随包分发。软件作者 Mantello，手工作品 DARKMAMIA，赞助自愿。

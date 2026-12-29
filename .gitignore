@@ -1,8 +1,12 @@
 Cape.ico
-ui-errors.txt
+MANTELLO.exe
 *.log
 *.tmp
 *.dat
 *.aurora
 .vs/
-QA/
+qa/Bench.exe
+qa/retest-*.txt*
+--*-test.txt
+ui-errors.txt
+qa/review-*/

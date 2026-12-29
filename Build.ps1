@@ -4,8 +4,16 @@ $wpf = Join-Path $base 'WPF'
 $compiler = Join-Path $base 'csc.exe'
 if (-not (Test-Path -LiteralPath $compiler)) { throw 'Windows .NET Framework C# compiler is unavailable.' }
 $src = Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' | ForEach-Object FullName
-$exe = Join-Path $PSScriptRoot 'LPL-Aurora-V2-v0.31.1.exe'
-$resource = @()
+$exe = Join-Path $PSScriptRoot 'MANTELLO.exe'
+# 样式表内嵌，分发时只需要 MANTELLO.exe。
+$resource = @("/resource:$PSScriptRoot\Theme.xaml,Mantello.Theme.xaml")
+foreach ($name in @('Studio.png','Dial.png')) {
+    $asset = Join-Path $PSScriptRoot "media\$name"
+    $resource += "/resource:$asset,Mantello.$name"
+}
+$images = @(Get-ChildItem (Join-Path $PSScriptRoot 'art\*.png'))
+if ($images.Count -ne 17) { throw 'Incomplete R2 artwork' }
+foreach ($image in $images) { $resource += "/resource:$($image.FullName),$($image.Name)" }
 $sponsor = Join-Path $PSScriptRoot 'sponsor.jpg'
 if (-not (Test-Path -LiteralPath $sponsor -PathType Leaf)) { throw 'Sponsor image missing.' }
 $resource += "/resource:$sponsor,AuroraLite.Sponsor"
@@ -15,7 +23,21 @@ $resource += "/resource:$gallery,AuroraLite.DARKMAMIA"
 # Build a multi-resolution icon for Explorer, the taskbar and the WPF shell.
 Add-Type -AssemblyName System.Drawing
 $iconPath = Join-Path $PSScriptRoot 'Cape.ico'
-$cape = [Drawing.Image]::FromFile((Join-Path $PSScriptRoot 'Cape.png'))
+# Source of the M is the monogram used in the film.
+$cape = [Drawing.Bitmap]::new(512,512)
+$canvas = [Drawing.Graphics]::FromImage($cape)
+$face = [Drawing.Drawing2D.LinearGradientBrush]::new([Drawing.Point]::new(0,87),[Drawing.Point]::new(0,414),[Drawing.Color]::White,[Drawing.Color]::FromArgb(163,171,183))
+try {
+    $canvas.SmoothingMode=[Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $poly=[Drawing.PointF[]]@(
+        @(0,100),@(32,0),@(54,0),@(80,51),@(106,0),@(128,0),@(160,100),@(134,100),@(114,39),@(86,94),@(74,94),@(46,39),@(26,100) |
+            ForEach-Object { [Drawing.PointF]::new(16+3*$_[0],94+3*$_[1]) }
+    )
+    $canvas.TranslateTransform(0,23)
+    $canvas.FillPolygon([Drawing.Brushes]::Crimson,$poly)
+    $canvas.ResetTransform()
+    $canvas.FillPolygon($face,$poly)
+} finally { $canvas.Dispose(); $face.Dispose() }
 $output = [IO.BinaryWriter]::new([IO.File]::Create($iconPath))
 try {
     $sizes = @(16,20,24,32,40,48,64,96,128,256)

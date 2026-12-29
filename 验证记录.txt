@@ -1,0 +1,57 @@
+﻿MANTELLO 1.0.2 测试版 · Windows x64 · 2026-12-29
+
+验证的程序大小为 7454208 字节
+SHA-256  B83868FCFE912E5D7C9C72DE7D188661C10F83C3CC5B9DB2711A19B56AC641B5
+
+构建与检查
+Build.ps1 和 --self-test 已通过。--ui-test 与 --close-test 的退出码均为 0。关闭检查带有模拟等待任务。
+Close handler synchronous time: 27 ms
+Cleanup finished: 852 ms
+Simulated pending work: 800 ms
+Hidden window: passed
+
+离屏交互回归
+PASS layers; real assembly 1.0.2.0; offline checks passed.
+PASS keys; real assembly 1.0.2.0; offline checks passed.
+PASS colors; real assembly 1.0.2.0; offline checks passed.
+PASS extra; real assembly 1.0.2.0; offline checks passed.
+PASS spin; real assembly 1.0.2.0; offline checks passed.
+PASS music; real assembly 1.0.2.0; offline checks passed.
+PASS check; real assembly 1.0.2.0; offline checks passed.
+PASS dots; real assembly 1.0.2.0; offline checks passed.
+
+逐点检查
+设备历史记录为 AURORA65-V2，固件 0.0.6.0，协议 1.3.0.0。下灯条报告 4 排 × 98 列，背后报告 1 排 × 12 列。测试使用相同形状的模拟区域。
+测试加载发布程序集，直接给手绘控件传入格子坐标。逐点验证命中、单一非黑像素、预览与输出一致、4 种翻转组合、4 种布线顺序和协议封包。下灯条共 6,272 组，背后共 192 组。每包容纳 15 个位置，下灯条第 27 包保留 2 个有效位置，背后第 1 包保留 12 个有效位置，尾部空位逐字节检查为零。
+布局检查包含 980 × 720 和 1360 × 900 两档窗口。100%、125%、150% 和 200% 为坐标舍入模拟，未切换实际显示器设置。
+PASS missing, ambiguous, reordered, wrong-size and same-size wrong-shape areas
+PASS front-empty
+PASS 4 x 98, all centers x 4 orientations x 4 wire orders = 6272
+PASS front-one
+PASS front-corners
+PASS front-art
+PASS 1 x 12, all centers x 4 orientations x 4 wire orders = 192
+PASS rear-one
+PASS rear-four
+PASS clicks, edges, zoom, DPI rounding, drag, erase, undo, persistence and zone isolation
+PASS dots; real assembly 1.0.2.0; offline checks passed.
+
+离屏窗口隐藏与唤醒
+以下为短时离屏采样。不能据此推断实机同步时的长期功耗或 CPU 与内存占用。
+version=1.0.2.0  logical CPUs=32  1360x900 DIP  optional ParkVisuals=True
+离屏非激活窗口。移除 StartStudio，禁用采集启动。不连接设备，不读写个人会话，不启用自启、通知区域或音频。
+使用原程序主计时器。隐藏模拟为 Minimized + Hide + 可选 ParkVisuals。无设备输出，未测 GPU。工具不请求 GC，保留各版本自带的清理逻辑。
+CPU 为进程 CPU 时间增量占整机的百分比。内存取段末。计时器为主调度器，不代表屏幕帧率。离屏窗口可能被系统节流。
+stage	page	seconds	cpuPercent	workingSetMiB	privateMiB	timer	ticks	intervalMs	state	surface	privateWorkingSetMiB
+trigger	性能设置	3.01	0.000	117.6	156.8	on	38	65	Normal	offscreen	49.6
+hidden-trigger	性能设置	3.00	0.000	106.7	145.4	off	0	65	Minimized	hidden	38.5
+music-idle	音乐与点阵	3.00	0.000	113.9	152.8	on	118	16	Normal	offscreen	45.6
+hidden-music-idle	音乐与点阵	3.00	0.000	107.4	149.2	off	0	16	Minimized	hidden	39.1
+3D	3D 试灯台	2.99	0.065	113.6	155.2	on	119	16	Normal	offscreen	45.1
+hidden-3D	3D 试灯台	3.01	0.000	108.0	149.5	off	0	16	Minimized	hidden	39.4
+3D-after-5-restores	3D 试灯台	2.99	0.179	116.2	158.0	on	118	16	Normal	offscreen	47.6
+hidden-after-5-restores	3D 试灯台	2.99	0.000	109.4	150.7	off	0	16	Minimized	hidden	40.8
+PASS 5/5 cycles and final wake. Isolation checks passed.
+
+未验证项目
+未进行硬件写入。实体发光点与软件坐标的对应方向、每个背面控制点覆盖的灯珠数、实际亮度和长时间输出需在目标设备上核对。没有验证固件升级、真实 USB 断连恢复或真实音频采集。
