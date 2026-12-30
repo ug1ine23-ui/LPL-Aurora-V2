@@ -8,7 +8,7 @@ Windows x64 键盘灯光与按键设置工具，适配 IPI 极光 65 V2（AURORA
 
 ### 银白版连接测试
 
-[下载只读识别工具 1.0.6（约 48 KB）](https://github.com/ug1ine23-ui/LPL-Aurora-V2/raw/refs/heads/main/testing/usb-1.0.6/MANTELLO-USB-1.0.6.zip) · [测试步骤](./testing/usb-1.0.6/)
+[下载只读接口复核工具 1.0.8（约 50 KB）](https://github.com/ug1ine23-ui/LPL-Aurora-V2/raw/refs/heads/main/testing/usb-1.0.8/MANTELLO-USB-1.0.8.zip) · [测试步骤](./testing/usb-1.0.8/)
 
 仅用于核对设备信息，尚未验证银白版控制功能。上方为原驱动下载。
 
