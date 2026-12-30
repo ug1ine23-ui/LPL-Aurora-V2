@@ -83,7 +83,7 @@ namespace AuroraLite
             reactAll = new CheckBox
             {
                 Content = "让所有普通灯效也随音乐强弱变化",
-                Foreground = B(TextColor),
+                Foreground = inkMain,
                 IsChecked = true,
                 Margin = new Thickness(0, 4, 0, 9)
             };
@@ -126,7 +126,7 @@ namespace AuroraLite
             {
                 Content = "同步所选装饰灯",
                 IsChecked = true,
-                Foreground = B(TextColor),
+                Foreground = inkMain,
                 Margin = new Thickness(0, 8, 0, 8)
             };
             controls.Children.Add(stripEnabled);
@@ -134,7 +134,7 @@ namespace AuroraLite
             {
                 Content = "同时同步所有识别到的装饰区",
                 IsChecked = true,
-                Foreground = B(TextColor),
+                Foreground = inkMain,
                 Margin = new Thickness(0, 0, 0, 8)
             };
             controls.Children.Add(allAreas);
@@ -209,13 +209,13 @@ namespace AuroraLite
             stripReverse = new CheckBox
             {
                 Content = "左右反向",
-                Foreground = B(TextColor),
+                Foreground = inkMain,
                 Margin = new Thickness(0, 0, 18, 7)
             };
             stripFlip = new CheckBox
             {
                 Content = "上下反向",
-                Foreground = B(TextColor),
+                Foreground = inkMain,
                 Margin = new Thickness(0, 0, 10, 7)
             };
             switches.Children.Add(stripReverse);
@@ -295,7 +295,7 @@ namespace AuroraLite
             spectrum = new MusicMeter(ActionFill);
             var meter = new Border
             {
-                Background = B(Tone("9D07080B")),
+                Background = paper,
                 BorderBrush = GlassEdge,
                 BorderThickness = T(1),
                 Child = spectrum,

@@ -26,6 +26,16 @@ namespace AuroraLite
         readonly int[] grid = new int[64 * 5];
         internal readonly int CapIndex;
         internal double Scale = 1;
+
+        // 默认视角和旋转网格读取同一张实时贴图。坐标原点在键盘中心，1 U 等于一个字母键的间距。
+        internal BitmapSource Surface { get { return picture; } }
+        internal Point SurfaceUV(double x, double y, double z)
+        {
+            double u = Studio ? x : .99345 * x - .11425 * y;
+            double v = Studio ? Elev * y + .6946584 * z :
+                .7163 * (.11425 * x + .99345 * y) + .698 * (z + .36);
+            return new Point(.5 + u / 18, .5 - v * U / H);
+        }
         // Studio.png: the film's actual 46 degree orthographic shot, 18 units across.
         const double Elev = .7193398;
         bool Studio
@@ -253,7 +263,6 @@ namespace AuroraLite
                 return;
             var ring = new Pen(Brushes.White, 1.6);
             var outline = new Pen(new SolidColorBrush(Color.FromArgb(167, 0, 0, 0)), 3.7);
-            var veil = new SolidColorBrush(Color.FromArgb(44, 245, 246, 252));
             foreach (int n in targets)
             {
                 if (n < 0 || n >= layout.Count)
@@ -266,7 +275,7 @@ namespace AuroraLite
                 if (!Studio)
                     dc.PushTransform(new RotateTransform(-4.71, ox, oy));
                 dc.DrawRoundedRectangle(null, outline, area, 4, 4);
-                dc.DrawRoundedRectangle(veil, ring, area, 4, 4);
+                dc.DrawRoundedRectangle(null, ring, area, 4, 4);
                 if (!Studio)
                     dc.Pop();
             }

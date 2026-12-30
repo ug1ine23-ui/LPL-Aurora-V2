@@ -12,7 +12,7 @@ foreach ($name in @('Studio.png','Dial.png')) {
     $resource += "/resource:$asset,Mantello.$name"
 }
 $images = @(Get-ChildItem (Join-Path $PSScriptRoot 'art\*.png'))
-if ($images.Count -ne 17) { throw 'Incomplete R2 artwork' }
+if ($images.Count -ne 22) { throw 'Incomplete R2 artwork' }
 foreach ($image in $images) { $resource += "/resource:$($image.FullName),$($image.Name)" }
 $sponsor = Join-Path $PSScriptRoot 'sponsor.jpg'
 if (-not (Test-Path -LiteralPath $sponsor -PathType Leaf)) { throw 'Sponsor image missing.' }

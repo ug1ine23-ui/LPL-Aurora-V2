@@ -82,10 +82,12 @@ partial class Walkthrough
         Check(!(bool)Get(Field("device"), "Connected") && !(bool)Get(Field("audio"), "Starting") && !(bool)Get(Field("audio"), "Running"), "not isolated");
     }
 
+    static int viewWidth = 1360, viewHeight = 900;
+    static double testScale = 1;
     static void Layout()
     {
-        root.Measure(new Size(1360, 900));
-        root.Arrange(new Rect(0, 0, 1360, 900));
+        root.Measure(new Size(viewWidth, viewHeight));
+        root.Arrange(new Rect(0, 0, viewWidth, viewHeight));
         root.UpdateLayout();
     }
 
@@ -161,8 +163,8 @@ partial class Walkthrough
     {
         Layout();
         Safe();
-        double scale = movie ? 1.25 : 1;
-        var bmp = new RenderTargetBitmap((int)(1360 * scale), (int)(900 * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        double scale = movie ? 1.25 : testScale;
+        var bmp = new RenderTargetBitmap((int)(viewWidth * scale), (int)(viewHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         bmp.Render(root);
         BitmapEncoder enc = movie ? (BitmapEncoder)new JpegBitmapEncoder
         {
@@ -240,11 +242,20 @@ partial class Walkthrough
         Check((double)Get(obj, "split") == 0, "collapse");
         for (int i = 0; i < 3; i++)
         {
-            tap(369 + i * 140, 815);
+            tap(357 + i * 105, 815);
             Check((int)Get(obj, "cap") == i, "cap style");
             Frame("cap", i);
         }
 
+        tap(675, 815);
+        Check((int)Get(obj, "cap") == 3, "silver overview");
+        tap(843,813);
+        Pic("silver-overview");
+        tap(438,686);
+        Run(obj,"Finish");
+        Pic("silver-layers");
+        tap(343,686);
+        Run(obj,"Finish");
         tap(369, 815);
         tap(843, 813);
         tap(1275, 753);
@@ -278,9 +289,17 @@ partial class Walkthrough
         Click("studioSwatches", 0);
         Draw();
         Frame("key", 0);
+        Pic("enter-original");
+        var colors = ((Color[])Get(Field("model"), "latestKeys")).ToArray();
+        var recipe = (string[])Call("Presets");
         PickEnter();
         Draw();
         Frame("key", 1);
+        Pic("enter-selected");
+        Check(colors.SequenceEqual((Color[])Get(Field("model"), "latestKeys")) &&
+            recipe.SequenceEqual((string[])Call("Presets")) &&
+            ((double[])Field("keyFlash")).All(x => x == 0) &&
+            ((int[])Get(Field("model"), "focusKeys")).Length == 1, "Select without recoloring");
         var board = (IList)Get(Field("keyboard"), "Keys");
         var before = board.Cast<object>().Select(k => (Color)Get(k, "Paint")).ToArray();
         Click("studioSwatches", 6);
@@ -338,6 +357,16 @@ partial class Walkthrough
         Draw();
         Scroll(10000);
         Pic("effects");
+        Call("ChooseEffect", "渐变");
+        var main = (Color)Field("paint");
+        recipe = (string[])Call("Presets");
+        PickEnter();
+        Check(recipe.SequenceEqual((string[])Call("Presets")) && (Color)Field("paint") == main &&
+            ((double[])Field("keyFlash")).All(x => x == 0), "Selection during gradient");
+        Run(Field("model"), "View", -5d, 38d, 1d);
+        Draw();
+        Check(Get(Field("model"), "focusOutline") != null, "Rotated outline");
+        Pic("outline-3d");
     }
 
     // 旋钮和文本框应相互更新，离线时不得提交到键盘。
@@ -345,16 +374,85 @@ partial class Walkthrough
     {
         Nav("性能设置");
         Draw();
+        var recipe = (string[])Call("Presets");
+        var keys = (IList)Get(Field("keyboard"), "Keys");
+        var sel = (ComboBox)Field("travelScope");
+        var type = (ComboBox)Field("travelType");
+        var v = (IList)Field("values");
+        Func<int, decimal> mm = i => decimal.Parse(((TextBox)v[i]).Text, CultureInfo.InvariantCulture);
+        Func<string> marked = () => String.Concat(((int[])Get(Field("model"), "focusKeys"))
+            .Select(k => (string)Get(keys[k], "Label")).OrderBy(x => x));
+        Click("profileButtons", 2);
+        Draw();
+        Check(sel.SelectedIndex == 1 && marked() == "ADSW" && type.SelectedIndex == 1 &&
+            mm(1) == .70m && mm(2) == .50m && mm(3) == .50m, "FPS profile");
+        Pic("profile-fps");
+        viewWidth = 980; viewHeight = 720; testScale = 1.5;
+        Layout(); Draw(); Pic("profile-small");
+        viewWidth = 1360; viewHeight = 900; testScale = 1.25;
+        Layout(); Draw(); Pic("profile-125");
+        testScale = 1;
+        Layout(); Draw();
+        Click("profileButtons", 0);
+        Draw();
+        Check(sel.SelectedIndex == 1 && marked() == "ADSW" && type.SelectedIndex == 0 && mm(0) == 1.5m, "Normal on WASD");
+        Pic("profile-normal");
+        Click("profileButtons", 1);
+        Draw();
+        Check(sel.SelectedIndex == 2 && marked() == "ABCDEFGHIJKLMNOPQRSTUVWXYZ" && type.SelectedIndex == 0 && mm(0) == 2m, "Typing profile");
+        Pic("profile-type");
+        sel.SelectedIndex = 3;
+        Check(((int[])Get(Field("model"), "focusKeys")).Length == 4 && mm(0) == 2m, "Arrow group");
+        Click("profileButtons", 2);
+        Draw();
         Frame("dial", 0);
         PickEnter();
         Draw();
+        Check(sel.SelectedIndex == 0 && marked() == "ENTER" && !((Button)Field("applyKeys")).IsEnabled &&
+            recipe.SequenceEqual((string[])Call("Presets")) && ((double[])Field("keyFlash")).All(x => x == 0),
+            "Single key, offline write lock and no flash");
+        Pic("profile-single");
+        Call("ShowKeyMode", 8);
+        // 通过合成表单值验证读数不一致及写入前的范围检查，保持离线。
+        Click("profileButtons", 2);
+        Call("ClearDeviceFields");
+        Check(Field("suggestion") != null, "Keep suggestion during read");
+        var mixed = new byte[4][];
+        for (int i = 0; i < mixed.Length; i++)
+        {
+            mixed[i] = new byte[27];
+            mixed[i][0] = 4;
+            mixed[i][1] = 2;
+            mixed[i][3] = (byte)i;
+            mixed[i][4] = (byte)(i % 2);
+            mixed[i][15] = (byte)(70 + i);
+            mixed[i][17] = (byte)(100 + i);
+            BitConverter.GetBytes((ushort)(2900 - i * 100)).CopyTo(mixed[i], 23);
+        }
+        Call("DisplaySetting", (object)mixed);
+        Set("keySnapshot", mixed);
+        Call("RefreshTravel");
+        Check(Call("TravelWarning") != null, "Mixed values left unfilled");
+        Call("LoadProfile");
+        Check((int)Get(Field("travelDial"), "Maximum") == 2497 &&
+            (int)Get(Field("travelDial"), "Minimum") == 73 && Call("TravelWarning") == null, "Common range from individual readings");
+        BitConverter.GetBytes((ushort)750).CopyTo(mixed[1], 23);
+        Check(Call("TravelWarning") != null, "One incompatible key blocks preset");
+        Set("keySnapshot", null);
+        PickEnter();
+        type = (ComboBox)Field("travelType");
+        type.SelectedIndex = 1;
+        Call("FocusTravel", 2);
         Frame("dial", 1);
         var dial = (FrameworkElement)Field("travelDial");
         var fields = (IList)Field("values");
+        // 转角按两端死区内的有效 RT 行程计算，保留独立的上限断言。
+        int limit = (int)Get(dial, "Maximum");
+        Check(limit == 3200, "Offline RT range with 0.100 mm dead zones");
         for (int i = 0; i <= 44; i++)
         {
             double f = i / 44.0;
-            double a = (-135 + 270 * (.30 + .9 * (f * f * (3 - 2 * f))) / 3.4) * Math.PI / 180;
+            double a = (-135 + 270 * (300 + 900 * (f * f * (3 - 2 * f))) / limit) * Math.PI / 180;
             Run(dial, "FromPoint", new Point(dial.ActualWidth / 2 + 76 * Math.Sin(a), dial.ActualHeight / 2 - 76 * Math.Cos(a)));
             Check((int)Get(dial, "Value") == 1000 * decimal.Parse(((TextBox)fields[2]).Text, CultureInfo.InvariantCulture), "Knob to field");
             Frame("dial", i + 2);
@@ -394,6 +492,11 @@ partial class Walkthrough
     static void Music()
     {
         Nav("音乐与点阵");
+        Draw();
+        PickEnter();
+        Check(((int[])Get(Field("model"), "focusKeys")).Length == 1 &&
+            ((double[])Field("keyFlash")).All(x => x == 0), "Music focus without flash");
+        PickEnter();
         Call("ChooseEffect", "五频跃动");
         object analyzer = Activator.CreateInstance(app.GetType("AuroraLite.BeatSource", true), true);
         object env = Field("envelope");
@@ -438,9 +541,207 @@ partial class Walkthrough
         Pic("music-advanced");
     }
 
+    // 用同一份合成配色对照旧版与新版，前沿显示五个心形（105 个亮点）。
+    // 直接调用测试窗口的绘制入口，不加载用户配置，不发往键盘。
+    static void Reference()
+    {
+        Nav("灯条设计");
+        Call("OpenRailColor", 0);
+        Call("SetZoneColor", System.Windows.Media.Colors.Red, true, false);
+        Call("ChangeSecondary", System.Windows.Media.Colors.Red, true);
+        Call("OpenRailColor", 2);
+        ((TextBox)Field("caption")).Text = "♥♥♥♥♥";
+        Call("Stamp");
+        Nav("3D 试灯台");
+        Set("labNext", 0.0);
+        Set("nextLabReadout", 0.0);
+        Call("DrawLab", 5.0, .04, silence, "灯条设计", false);
+        var pixels = (Color[])Get(Field("enlarged"), "Frame");
+        Check(pixels.Length == 392 && pixels.Count(c => c.R != 0) == 105, "heart matrix");
+        Pic("red");
+        var model = (FrameworkElement)Field("model");
+        Run(model, "View", 6.0, 46.0, 1.0);
+        Pic("red-turn");
+        if (app.GetName().Version.Build < 4)
+            return;
+        Call("ShowProduct");
+        Layout();
+        double u = Math.Min(model.ActualWidth / 17.65, model.ActualHeight / 5.92);
+        var at = new Point(model.ActualWidth / 2 + 5.875 * u, model.ActualHeight / 2 - .498 * u);
+        Run(model, "BeginPointer", at);
+        Run(model, "MovePointer", at + new Vector(5, 2));
+        Run(model, "EndPointer", at + new Vector(5, 2));
+        Check((bool)Get(model, "Home") && ((int[])Get(model, "focusKeys")).Length == 1, "reference pick");
+        Pic("red-picked");
+        var bitmap = ((ImageBrush)Get(model, "faceAtlas")).ImageSource;
+        var point = at;
+        Run(model, "BeginPointer", at);
+        for (int i = 0; i <= 59; i++)
+        {
+            double f = i / 59.0;
+            f = f * f * (3 - 2 * f);
+            point = at + new Vector(9 + f * 90, -f * 92);
+            Run(model, "MovePointer", point);
+            Frame("orbit", i);
+        }
+        Run(model, "EndPointer", point);
+        Pic("red-side");
+        Run(model, "ZoomBy", 120);
+        Pic("red-zoom");
+        Check(bitmap == ((ImageBrush)Get(model, "faceAtlas")).ImageSource, "reference material");
+        ButtonText("恢复视角");
+        Pic("red-reset");
+        Run(model, "BeginPointer", at);
+        Run(model, "EndPointer", at);
+        Pic("red-clear");
+        Check(((int[])Get(model, "focusKeys")).Length == 0, "reference deselect");
+    }
+
+    // 覆盖原先会切换到旧模型的手势。所有坐标均使用 WPF 逻辑像素。
+    static void Orbit()
+    {
+        Nav("3D 试灯台");
+        Draw();
+        Pic("home");
+        var m = (FrameworkElement)Field("model");
+        var caps = Get(m, "caps");
+        var atlas = (ImageBrush)Get(m, "faceAtlas");
+        var texture = atlas.ImageSource;
+        var colors = ((Color[])Get(m, "latestKeys")).ToArray();
+        var saved = (string[])Call("Presets");
+        Action verify = () =>
+        {
+            Check((bool)Get(m, "HasMesh") && !(bool)Get(m, "ProductView") &&
+                  Get(m, "caps") == caps && atlas.ImageSource == texture, "swapped model or texture");
+            Check(saved.SequenceEqual((string[])Call("Presets")) &&
+                  colors.SequenceEqual((Color[])Get(m, "latestKeys")) &&
+                  ((double[])Field("keyFlash")).All(x => x == 0), "interaction changed colors");
+            Run(m, "TestOrbitHits");
+        };
+        verify();
+        double u = Math.Min(m.ActualWidth / 17.65, m.ActualHeight / 5.92);
+        var p = new Point(m.ActualWidth / 2 + 5.875 * u, m.ActualHeight / 2 - .498 * u);
+        int enter = (int)Run(m, "HitKey", p);
+        Check(enter >= 0 && (string)Get(((IList)Get(Field("keyboard"), "Keys"))[enter], "Label") == "ENTER", "enter position");
+        var wobble = p + new Vector(6, 2);
+        Run(m, "BeginPointer", p);
+        Run(m, "MovePointer", wobble);
+        Run(m, "EndPointer", wobble);
+        Draw();
+        Pic("selected");
+        verify();
+        Check((bool)Get(m, "Home") && ((int[])Get(m, "focusKeys")).SequenceEqual(new[] { enter }), "wobble");
+        Run(m, "ZoomBy", 120);
+        Pic("zoomed");
+        Check((bool)Get(m, "Home") && Math.Abs((double)Get(m, "Magnification") - 1.1) < .001, "zoom");
+        verify();
+        Run(m, "ZoomBy", -120);
+        Run(m, "BeginPointer", p);
+        var end = p;
+        for (int i = 0; i <= 42; i++)
+        {
+            double t = i / 42.0;
+            t = t * t * (3 - 2 * t);
+            end = p + new Vector(9 + 16 * t / .28, -18 * t / .25);
+            Run(m, "MovePointer", end);
+            Frame("gesture", i);
+        }
+        Run(m, "EndPointer", end);
+        verify();
+        Check(!(bool)Get(m, "Home") && (double)Get(m, "Angle") > 15 &&
+            ((int[])Get(m, "focusKeys")).SequenceEqual(new[] { enter }), "drag changed selection");
+        Pic("rotated");
+        var rotation = (double)Get(m, "Angle");
+        Run(m, "ZoomBy", -120);
+        verify();
+        Check((double)Get(m, "Angle") == rotation && !(bool)Get(m, "Home"), "wheel reset rotation");
+        Run(m, "ZoomBy", 120);
+        ButtonText("恢复视角");
+        Draw();
+        verify();
+        Run(m, "BeginPointer", p);
+        Run(m, "EndPointer", p);
+        Check((bool)Get(m, "Home") && ((int[])Get(m, "focusKeys")).Length == 0, "reset and deselect");
+        Pic("reset");
+        Run(m, "View", 6.0, 46.0, 1.0);
+        verify();
+        Pic("turned");
+        Run(m, "View", -27.0, 25.0, 1.0);
+        Pic("oblique");
+        foreach (var view in new[] { "前沿", "背面", "俯视" })
+        {
+            ButtonText(view);
+            Pic(view == "前沿" ? "front" : view == "背面" ? "rear-orbit" : "top");
+        }
+        verify();
+        for (int i = 1; i <= 2; i++)
+        {
+            Run(m, "Product", i, 1.0);
+            Pic("finish" + i);
+            Run(m, "TestOrbitHits");
+            Run(m, "View", -15.0, 25.0, 1.0);
+            Pic("side" + i);
+        }
+        ButtonText("恢复视角");
+        var toggle = (Button)((IList)Field("finishButtons")).Cast<Button>().First(b => Walk<Button>(Page).Contains(b));
+        Click(toggle);
+        Pic("silver-orbit");
+        Run(m, "TestOrbitHits");
+        Check((int)Get(Get(m,"frost"),"CapIndex")==3 && saved.SequenceEqual((string[])Call("Presets")) &&
+            colors.SequenceEqual((Color[])Get(m,"latestKeys")), "finish changed lighting");
+        Run(m,"View", -15.0, 25.0, 1.0);
+        Pic("silver-side");
+        Click(toggle);
+        Check((double)Get(m,"angle")==-15 && (int)Get(Get(m,"frost"),"CapIndex")==0, "finish reset angle");
+        ButtonText("恢复视角");
+        viewWidth = 980;
+        viewHeight = 720;
+        testScale = 1.5;
+        Layout();
+        Run(m, "TestOrbitHits");
+        Pic("compact-orbit");
+        Run(m, "View", 6.0, 46.0, 1.0);
+        Run(m, "TestOrbitHits");
+        Pic("compact-turn");
+
+        // 小预览保持按需加载，点击或轻微偏移不会触发三维切换。
+        Nav("音乐与点阵");
+        Draw();
+        m = (FrameworkElement)Field("model");
+        var switcher = ((IList)Field("finishButtons")).Cast<Button>().First(b => !Object.ReferenceEquals(b,toggle));
+        Click(switcher);
+        Pic("silver-music");
+        Run(m, "TestProduct");
+        Click(switcher);
+        var small = new Point(m.ActualWidth / 2, m.ActualHeight / 2);
+        var smallTexture = ((ImageBrush)Get(m, "faceAtlas")).ImageSource;
+        var smallColors = ((Color[])Get(m, "latestKeys")).ToArray();
+        Check((bool)Get(m, "ProductView"), "small home");
+        Run(m, "BeginPointer", small);
+        Run(m, "MovePointer", small + new Vector(5, 1));
+        Run(m, "EndPointer", small + new Vector(5, 1));
+        Check((bool)Get(m, "ProductView") && ((int[])Get(m, "focusKeys")).Length == 1, "small click");
+        Run(m, "BeginPointer", small);
+        Run(m, "MovePointer", small + new Vector(32, 0));
+        Run(m, "EndPointer", small + new Vector(32, 0));
+        Layout();
+        Run(m, "TestOrbitHits");
+        Check(!(bool)Get(m, "ProductView") && smallTexture == ((ImageBrush)Get(m, "faceAtlas")).ImageSource &&
+            smallColors.SequenceEqual((Color[])Get(m, "latestKeys")) && ((int[])Get(m, "focusKeys")).Length == 1, "small drag");
+        Pic("small-drag");
+    }
+
     static void Rotate()
     {
         Nav("3D 试灯台");
+        Draw();
+        var unchanged = (string[])Call("Presets");
+        PickEnter();
+        Check(unchanged.SequenceEqual((string[])Call("Presets")) &&
+            ((int[])Get(Field("model"), "focusKeys")).Length == 1 &&
+            ((double[])Field("keyFlash")).All(x => x == 0), "3D focus without flash");
+        PickEnter();
+        Check(((int[])Get(Field("model"), "focusKeys")).Length == 0, "3D deselect");
         Call("Demo", true);
         for (int i = 0; i < 92; i++)
             Call("StepDemo");
@@ -605,6 +906,53 @@ partial class Walkthrough
         Pic("rear-tools");
     }
 
+    static void SettleTheme()
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(490) };
+        timer.Tick += (s,e) => {timer.Stop(); frame.Continue=false;};
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+        Layout();
+    }
+
+    static void Boards()
+    {
+        object paint = Field("paint");
+        Call("ApplyAppearance",Activator.CreateInstance(window.GetType().GetNestedType("Look",BindingFlags.NonPublic),true));
+        viewWidth=980; viewHeight=720; testScale=1.5;
+        Call("ShowBoards",true);
+        Pic("start");
+        Click((Button)Field("silverCard"));
+        Check((bool)Field("daylight") && (int)Get(Field("overview"),"CapStyle")==3 && Field("chooser")==null,"silver route");
+        if (SystemParameters.ClientAreaAnimation)
+            Check(root.HasAnimatedProperties,"no transition");
+        SettleTheme();
+        Check(root.Opacity==1 && ((TranslateTransform)root.RenderTransform).Y==0,"unfinished transition");
+        Pic("day-small");
+        viewWidth=1360; viewHeight=900; testScale=1;
+        Pic("day");
+        Click((Button)Field("modeButton"));
+        Check(!(bool)Field("daylight") && (int)Get(Field("overview"),"CapStyle")==3,"mode changed keyboard");
+        SettleTheme();
+        Pic("silver-dark");
+        Click((Button)Field("boardBadge"));
+        Click((Button)Field("blackCard"));
+        SettleTheme();
+        Check(!(bool)Field("daylight") && (int)Get(Field("overview"),"CapStyle")==0,"black route");
+        Pic("night");
+        Click((Button)Field("modeButton"));
+        SettleTheme();
+        Check(paint.Equals(Field("paint")),"hardware paint changed");
+        foreach(string page in new []{"灯条设计","音乐与点阵","3D 试灯台","性能设置","设备与日志"})
+        {
+            Nav(page); Draw(); Pic("light-"+page);
+        }
+        for(int i=0;i<6;i++)Click((Button)Field("modeButton"));
+        SettleTheme();
+        Check((bool)Field("daylight") && paint.Equals(Field("paint")),"rapid changes");
+    }
+
     [STAThread]
     static int Main(string[] args)
     {
@@ -631,6 +979,11 @@ partial class Walkthrough
             Safe();
             foreach (var p in which.Split(','))
             {
+                if (p == "boards") Boards();
+                if (p == "identity")
+                    IdentityChecks();
+                if (p == "connection")
+                    Connections();
                 if (p == "dots")
                     Dots();
                 if (p == "layers")
@@ -641,6 +994,10 @@ partial class Walkthrough
                     Keys();
                 if (p == "colors")
                     Colors();
+                if (p == "reference")
+                    Reference();
+                if (p == "orbit")
+                    Orbit();
                 if (p == "spin")
                     Rotate();
                 if (p == "music")

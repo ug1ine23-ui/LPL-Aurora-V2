@@ -33,7 +33,7 @@ namespace AuroraLite
             {
                 Owner = Window.GetWindow(owner),
                 Title = "DARKMAMIA · 手工作品",
-                Background = B(BackgroundColor),
+                Background = paper,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Width = Math.Min(source.PixelWidth + 20, SystemParameters.WorkArea.Width - 32),
                 Height = Math.Min(source.PixelHeight + 55, SystemParameters.WorkArea.Height - 32),
@@ -63,7 +63,7 @@ namespace AuroraLite
             // The close action remains in reach on short displays. The QR image is never cropped.
             var panel = new DockPanel
             {
-                Background = B(Tone("111318")),
+                Background = paper,
                 UseLayoutRounding = true
             };
             var footer = new DockPanel
@@ -159,8 +159,8 @@ namespace AuroraLite
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Width = Math.Min(650, area.Width - 24),
                 Height = Math.Min(916, area.Height - 24),
-                Background = B(BackgroundColor),
-                Foreground = B(TextColor),
+                Background = paper,
+                Foreground = inkMain,
                 FontFamily = FontFamily,
                 FontSize = FontSize,
                 ShowInTaskbar = false,

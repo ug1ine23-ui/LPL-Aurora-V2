@@ -71,7 +71,6 @@ namespace AuroraLite
             {
                 if (currentPage == CheckPage)
                     return;
-                Flash(i);
                 if (currentPage == "性能设置")
                 {
                     SelectTriggerKey(i);
@@ -81,6 +80,12 @@ namespace AuroraLite
                 if (currentPage == ArtMode)
                 {
                     SelectPaintKey(i);
+                    return;
+                }
+
+                if (currentPage == Lab || currentPage == "音乐与点阵")
+                {
+                    model.ToggleMark(i);
                     return;
                 }
 
@@ -133,7 +138,7 @@ namespace AuroraLite
             {
                 bool active = kv.Key == (demo ? sampleMode : effect);
                 kv.Value.Background = active ? ActionFill : GlassFill;
-                kv.Value.Foreground = active ? B(BackgroundColor) : B(TextColor);
+                kv.Value.Foreground = active ? B(BackgroundColor) : inkMain;
                 kv.Value.BorderBrush = active ? B(AccentColor) : GlassEdge;
             }
 
@@ -224,10 +229,11 @@ namespace AuroraLite
             var views = Row();
             DockPanel.SetDock(views, Dock.Right);
             head.Children.Add(views);
+            views.Children.Add(FinishButton());
             views.Children.Add(Button("俯视", () => model.View(0, 83, 1)));
             views.Children.Add(Button("前沿", () => model.View(0, 10, 1)));
             views.Children.Add(Button("背面", () => model.View(180, 17, 1)));
-            views.Children.Add(Button("墨霜视角", ShowProduct));
+            views.Children.Add(Button("恢复视角", ShowProduct));
             labInfo = Text("当前灯效", 15, true);
             head.Children.Add(labInfo);
             hero.Children.Add(head);
@@ -264,7 +270,7 @@ namespace AuroraLite
             labReadout = Text("", 12, true, Tone("FF9AAE"));
             DockPanel.SetDock(labReadout, Dock.Right);
             readout.Children.Add(labReadout);
-            readout.Children.Add(Sub("拖动环视   /   滚轮缩放   ·   4 × 98 前沿点阵"));
+            readout.Children.Add(Sub("单击选键   /   拖动旋转   /   滚轮缩放"));
             hero.Children.Add(readout);
             enlarged = new MatrixView
             {

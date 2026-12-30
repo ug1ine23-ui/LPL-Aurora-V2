@@ -28,7 +28,7 @@ namespace AuroraLite
         }
 
         static readonly Brush GlassFill = Wash(78, "EA28292C", "EF1B1C20", "F1121316").Clone();
-        static readonly Brush GlassEdge = Wash(65, "57FFFFFF", "21B5BAC2", "3F5F6369");
+        static readonly Brush GlassEdge = Wash(65, "57FFFFFF", "21B5BAC2", "3F5F6369").Clone();
         static readonly Brush RailFill = Wash(83, "F3343438", "F31A1B1F", "EC101114").Clone();
         static readonly Brush ActiveFill = Wash(0, "752F2731", "523E2B32", "11352730").Clone();
         static readonly Brush ActionFill = Wash(12, "FF8A96", "FF576D", "F34F60").Clone();
@@ -37,7 +37,7 @@ namespace AuroraLite
         {
             var b = new Border
             {
-                Background = hero ? Wash(76, "F02A2B30", "ED1A1B20", "F0121316") : GlassFill,
+                Background = hero ? stagePaper : GlassFill,
                 BorderBrush = GlassEdge,
                 BorderThickness = T(1),
                 CornerRadius = new CornerRadius(12),
@@ -65,6 +65,7 @@ namespace AuroraLite
             };
             var t = Text(title, 12, true, Tone("D0C1CADA"));
             t.Margin = new Thickness(0, 0, 12, 0);
+            t.Foreground = headerInk;
             line.Children.Add(t);
             line.Children.Add(new Border { Height = 1, VerticalAlignment = VerticalAlignment.Center, Background = B(Tone("40B1BDD4")) });
             menu.Children.Add(line);
@@ -126,7 +127,7 @@ namespace AuroraLite
                 var key = Text(common[i, 0], 12, true);
                 key.HorizontalAlignment = HorizontalAlignment.Center;
                 row.Children.Add(new Border { Child = key, Width = 39, Height = 20, Background = B(Tone("15D6DFF9")), BorderBrush = B(Tone("35B4BFDE")), BorderThickness = T(1), CornerRadius = new CornerRadius(4) });
-                var action = Text(common[i, 1], 12, false, Tone("DDE3EE"));
+                var action = Text(common[i, 1], 12, false, SubColor);
                 action.Margin = new Thickness(6, 0, 0, 0);
                 row.Children.Add(action);
                 keys.Children.Add(row);
@@ -135,7 +136,7 @@ namespace AuroraLite
             box.Children.Add(keys);
             return new Border
             {
-                Background = Wash(90, "25101418", "6C0A0C10"),
+                Background = inset,
                 BorderBrush = GlassEdge,
                 BorderThickness = T(1),
                 CornerRadius = new CornerRadius(10),
@@ -160,7 +161,7 @@ namespace AuroraLite
             var cap = Text(key, 12, true);
             cap.HorizontalAlignment = HorizontalAlignment.Center;
             row.Children.Add(new Border { Child = cap, MinWidth = 38, Padding = new Thickness(2, 0, 2, 0), Background = B(Tone("16D6DFF9")), BorderBrush = B(Tone("3EB4BFDE")), BorderThickness = T(1), CornerRadius = new CornerRadius(4) });
-            var label = Text(action, 12, false, Tone("DFE3E9"));
+            var label = Text(action, 12, false, SubColor);
             label.HorizontalAlignment = HorizontalAlignment.Right;
             row.Children.Add(label);
             box.Children.Add(row);
@@ -240,7 +241,7 @@ namespace AuroraLite
             body.Children.Add(Sub("灯光按键控制键盘自带的灯效。若软件正在实时输出，请先停止同步再试。不同固件或自定义配置可能改变键位。"));
             return new Border
             {
-                Background = B(BackgroundColor),
+                Background = paper,
                 Child = Scroll(body)
             };
         }
@@ -255,7 +256,7 @@ namespace AuroraLite
                 Width = 746,
                 Height = Math.Min(666, SystemParameters.WorkArea.Height - 20),
                 ResizeMode = ResizeMode.NoResize,
-                Background = B(BackgroundColor),
+                Background = paper,
                 FontFamily = FontFamily,
                 FontSize = FontSize,
                 ShowInTaskbar = false

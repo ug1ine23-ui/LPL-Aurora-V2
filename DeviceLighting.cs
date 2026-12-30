@@ -50,6 +50,17 @@ namespace AuroraLite
         FrameworkElement BuildDevice()
         {
             var body = Stack();
+            var summary = new DockPanel();
+            var copy = DiagnosisButton();
+            DockPanel.SetDock(copy, Dock.Right);
+            summary.Children.Add(copy);
+            var identify = Button("识别键盘", ShowIdentity);
+            DockPanel.SetDock(identify, Dock.Right);
+            summary.Children.Add(identify);
+            connectionHint = Sub("连接失败时可复制诊断。只包含设备识别信息和错误代码，不含按键记录。");
+            connectionHint.Margin = new Thickness(0, 0, 15, 6);
+            summary.Children.Add(connectionHint);
+            Add(body, summary, 9);
             body.Children.Add(LampPanel());
             var l = Stack();
             l.Children.Add(Text("通信记录", 18, true));
@@ -70,6 +81,37 @@ namespace AuroraLite
             }));
             body.Children.Add(Card(l));
             return Scroll(body);
+        }
+
+        void ShowIdentity()
+        {
+            var identify = new IdentifyWindow(Brand.Version) {
+                Owner = this, Icon = Brand.Small, ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner
+            };
+            if (device.Connected)
+                identify.CurrentConnection = "已连接 · " + device.Pid + " · 协议 " + device.Protocol + " · 固件 " + device.Firmware;
+            identify.ShowDialog();
+            if (!identify.CheckRequested || busy || closing || device.Connected || testing) return;
+            CheckAndConnect(identify.CheckId);
+        }
+
+        void CheckAndConnect(string id)
+        {
+            if (device.Connected || testing || busy || closing) return;
+            Run(async () => {
+                StopWaiting();
+                resumeLights = resumeMusic = false;
+                resumeArea = null;
+                device.RequestedProduct = (ushort)(id == "1CA6:1A11" ? 0x1A11 : 0x1A14);
+                try
+                {
+                    await OpenFromWindow(false);
+                    if (device.Connected)
+                        Log("兼容检查通过 · " + device.Pid + " · 协议 " + device.Protocol + " · " + mapped + " 键");
+                }
+                finally { device.RequestedProduct = 0; }
+            });
         }
 
         void OfficialUpdate()

@@ -190,21 +190,31 @@ namespace AuroraLite
             return raw > 0 ? Math.Min(raw, 3400) : 3400;
         }
 
-        // 偏移 5 是普通触发点，9、11、13 为 RT 首触发、下压和回弹，15、17 是两端死区。
-        // 标准触发和 RT 共用一份配置，切换时必须保留未编辑模式的值。偏移 20 写入时必须为零。
+        // 编辑器和封包共用同一份限制，避免某个分组键在提交阶段才发现越界。
+        internal static string TravelProblem(byte[] p, bool rt, int depth, int down, int up, int start, int end)
+        {
+            int max = TravelLimit(p);
+            if (start < 0 || end < 0 || start > 1000 || end > 1000 || start + end >= max)
+                return "两端死区各为 0–1 mm，不能占满行程。";
+            if (depth < Math.Max(1, start) || depth > max - end)
+                return "触发点应位于有效行程内。";
+            if (rt && (down < 1 || up < 1 || Math.Max(down, up) > max - start - end))
+                return "RT 行程超出可用范围。";
+            return null;
+        }
+
+        // 5 是普通触发点，9、11、13 为 RT 首触发、下压和回弹，15、17 是两端死区。
+        // 标准触发和 RT 共用一份配置，保留未编辑模式的值。偏移 20 写入时必须为零。
         public static byte[] Travel(byte[] source, bool rt, int normal, int first, int down, int up, int start, int end)
         {
             var p = (byte[])source.Clone();
             Require(p.Length == 27 && p[0] == 4 && p[4] <= 1, "请重新读取按键。");
-            int max = TravelLimit(p);
-            Require(start >= 0 && end >= 0 && start <= 1000 && end <= 1000 && start + end < max, "起始和触底死区各为 0–1 mm，不能占满行程。");
-            int threshold = rt ? first : normal;
-            Require(threshold >= 1 && threshold <= max - end && threshold >= start, "触发点应位于有效键程内。");
+            string problem = TravelProblem(p, rt, rt ? first : normal, down, up, start, end);
+            Require(problem == null, problem);
             p[4] = (byte)(rt ? 1 : 0);
             p[20] = 0;
             if (rt)
             {
-                Require(down >= 1 && up >= 1 && Math.Max(down, up) <= max - start - end, "RT 行程超出可用范围。");
                 Put(p, 9, first);
                 Put(p, 11, down);
                 Put(p, 13, up);
@@ -214,6 +224,23 @@ namespace AuroraLite
             Put(p, 15, start);
             Put(p, 17, end);
             return p;
+        }
+
+        // 共用草稿只覆盖当前模式的触发值。每键沿用自身校准、死区和另一模式的参数。
+        internal static byte[][] TravelDraft(byte[][] source, bool rt, int[] distances, bool requireLimit)
+        {
+            Require(source.Length == 1 || source.Length == 4 || source.Length == 26, "触发设置范围无效。");
+            var result = new byte[source.Length][];
+            for (int i = 0; i < source.Length; i++)
+            {
+                var p = source[i];
+                if ((source.Length > 1 || requireLimit) && ReportedLimit(p) == 0)
+                    throw new InvalidDataException("键盘未报告行程上限，无法应用建议值。");
+                int start = source.Length == 1 ? distances[4] : Get(p, 15);
+                int end = source.Length == 1 ? distances[5] : Get(p, 17);
+                result[i] = Travel(p, rt, distances[0], distances[1], distances[2], distances[3], start, end);
+            }
+            return result;
         }
 
         public static void CheckBinding(byte[][] old, int mode)
@@ -247,16 +274,43 @@ namespace AuroraLite
             return a.Length == b.Length && a.Zip(b, (x, y) => x.SequenceEqual(y)).All(s => s);
         }
 
-        // 先检查快照，再写入并回读。双键绑定可能只写好一端，失败时尝试恢复两端并验证。
+        // 批量仅支持触发配置。禁止把一键的校准、死区或保留字段复制到其他键。
+        static void CheckTravelGroup(byte[][] before, byte[][] after)
+        {
+            Require(before.Length == 4 || before.Length == 26, "该范围不支持成组调整。");
+            for (int i = 0; i < before.Length; i++)
+            {
+                byte[] a = before[i], b = after[i];
+                Require(a.Length == 27 && b.Length == 27 && a[0] == 4 && a[1] == 2 &&
+                    a[3] < AuroraDevice.Cols && Slot(a) < AuroraDevice.Slots && a[4] <= 1 &&
+                    b[4] <= 1 && a[20] == 0 && ReportedLimit(a) > 0, "逐键行程数据不完整。");
+                Require(a[7] == b[7] && a[8] == b[8] && a.Skip(15).SequenceEqual(b.Skip(15)),
+                    "成组调整必须保留各键的死区和校准。");
+            }
+            Require(before.Select(Slot).Distinct().Count() == before.Length, "存在重复键位。");
+        }
+
+        // 双键绑定需同时还原两端。成组时仅回滚本次已尝试且仍是目标值的键。
         public static async Task Commit(byte[][] before, byte[][] after, Func<Task<byte[][]>> read, Func<byte[], Task> write)
         {
-            Require(before.Length == after.Length && before.Length >= 1 && before.Length <= 2 && before.Zip(after, (x, y) => x.Take(4).SequenceEqual(y.Take(4))).All(s => s), "目标键位已变化。");
+            Require(before.Length == after.Length && before.Length >= 1 &&
+                before.Zip(after, (x, y) => x != null && y != null && x.Length >= 5 &&
+                    x.Take(4).SequenceEqual(y.Take(4))).All(s => s), "目标键位已变化。");
+            bool group = before.Length > 2;
+            if (group)
+                CheckTravelGroup(before, after);
+            int attempted = 0;
             Require(Equal(before, await read()), "设备参数已变化，请重新读取后再应用。");
             Exception failure = null;
             try
             {
-                foreach (var p in after)
-                    await write(p);
+                for (int i = 0; i < after.Length; i++)
+                {
+                    if (group && before[i].SequenceEqual(after[i]))
+                        continue;
+                    attempted = i + 1;
+                    await write(after[i]);
+                }
                 Require(Equal(after, await read()), "设备回读不一致。");
             }
             catch (Exception e)
@@ -272,8 +326,13 @@ namespace AuroraLite
                     var current = await read();
                     if (!Equal(current, before))
                     {
-                        foreach (var x in before)
-                            await write(x);
+                        for (int i = 0; i < before.Length; i++)
+                        {
+                            if (group && (i >= attempted || current[i].SequenceEqual(before[i]) ||
+                                !current[i].SequenceEqual(after[i])))
+                                continue;
+                            await write(before[i]);
+                        }
                         current = await read();
                     }
 

@@ -27,11 +27,22 @@ namespace AuroraLite
                 return;
             if (currentPage == "性能设置" && firstKey != null && firstKey.SelectedIndex >= 0)
             {
+                if (GroupTravel)
+                {
+                    model.MarkKeys(TravelTargets().Select(k => keyboard.Keys.IndexOf(k)).ToArray());
+                    return;
+                }
                 int x = keyboard.Keys.IndexOf(keyOptions[firstKey.SelectedIndex]);
                 if (PairMode && secondKey != null && secondKey.SelectedIndex >= 0)
                     model.MarkKeys(new[] { x, keyboard.Keys.IndexOf(keyOptions[secondKey.SelectedIndex]) });
                 else
                     model.MarkKeys(new[] { x });
+            }
+            else if (currentPage == "灯光工作室")
+            {
+                // 全选由计数标明，不给 67 个键都套白框。
+                var marked = Enumerable.Range(0, keyboard.Keys.Count).Where(i => keyboard.Keys[i].Selected).ToArray();
+                model.MarkKeys(marked.Length == keyboard.Keys.Count ? new int[0] : marked);
             }
             else if (currentPage == ArtMode && PaintingKey)
                 model.MarkKeys(new[] { soloPaint });
@@ -87,6 +98,15 @@ namespace AuroraLite
                 return;
             }
 
+            if (GroupTravel)
+            {
+                loadingTravel = true;
+                try { firstKey.SelectedIndex = n; }
+                finally { loadingTravel = false; }
+                suggestion = null;
+                travelScope.SelectedIndex = 0;
+                return;
+            }
             bool second = PairMode && Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
             var target = second ? secondKey : firstKey;
             if (target != null)

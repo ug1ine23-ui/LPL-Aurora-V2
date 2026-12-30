@@ -2,10 +2,8 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Win32.SafeHandles;
 using System.Windows.Media;
 
 namespace AuroraLite
@@ -47,7 +45,7 @@ namespace AuroraLite
 
     internal sealed partial class AuroraDevice : IDisposable
     {
-        private FileStream stream;
+        private Stream stream;
         volatile bool pauseFrames;
         public void RequestFrameStop()
         {
@@ -64,7 +62,7 @@ namespace AuroraLite
         {
             get
             {
-                return stream != null;
+                return stream != null && (!IsCandidate || verified);
             }
         }
 
@@ -86,16 +84,36 @@ namespace AuroraLite
         {
             if (Connected)
                 return;
-            stream = await Task.Run(() => OpenNative());
+            verified = false;
+            Protocol = Firmware = "—";
+            InterfacePath = null;
+            OriginalLighting = null;
+            Detection = "尚未完成";
+            var opened = await Task.Run(() => OpenNative());
+            await Handshake(opened);
+        }
+
+        // 传输与握手分开，测试可用内存流验证不兼容设备在身份校验后立即停止。
+        async Task Handshake(Stream opened)
+        {
+            stream = opened;
             try
             {
+                ConnectionStage = "读取协议";
                 var protocol = await Query(new byte[] { 1, 1 }, 6);
                 Protocol = String.Join(".", protocol.Skip(2).Take(4));
+                if (IsCandidate && Protocol != "1.3.0.0")
+                    throw Incompatible("协议 " + Protocol + " 未适配");
+                ConnectionStage = "核对设备标识";
                 var info = await Query(new byte[] { 1, 2 }, 12);
-                if (info[4] != 0 || info[5] != 0x1A || info[6] != 0 || info[7] != 0x14)
-                    throw new InvalidDataException("设备标识不匹配，已拒绝操作。");
+                if (!MatchesIdentity(info) || (IsCandidate && info.Skip(8).Take(4).All(x => x == 0 || x == 255)))
+                    throw new ConnectionIssue("IDENTITY", "设备标识不匹配", "键盘返回的标识与极光 65 V2 不符。请反馈型号及固件版本，已停止后续读写。");
                 Firmware = String.Join(".", info.Skip(8).Take(4));
+                ConnectionStage = "读取主键区灯光";
                 OriginalLighting = await ReadLighting(0);
+                if (IsCandidate) await VerifyProfile();
+                verified = true;
+                ConnectionStage = "基础握手通过";
                 Note("设备已连接，读取协议及灯光成功。");
             }
             catch
@@ -105,11 +123,18 @@ namespace AuroraLite
             }
         }
 
+        internal bool MatchesIdentity(byte[] info)
+        {
+            return info != null && info.Length >= 12 && info[0] == 1 && info[1] == 2 &&
+                info[4] == 0 && info[5] == 0x1A && info[6] == 0 && info[7] == (ProductId & 255);
+        }
+
         public async Task ReadLayout()
         {
             // 按行读取设备实际的键位样式和键码，用于布局映射。
             for (int row = 0; row < Rows; row++)
             {
+                ConnectionStage = "读取键位表 " + (row + 1) + " / " + Rows;
                 var style = await Query(new byte[] { 3, 5, (byte)row }, 45);
                 var keys = await Query(new byte[] { 3, 1, 0, (byte)row }, 46);
                 for (int c = 0; c < Cols; c++)
@@ -119,6 +144,7 @@ namespace AuroraLite
                 }
             }
 
+            ConnectionStage = "键位读取完成";
             Note("已读取六行物理键位映射。");
         }
 
@@ -264,7 +290,7 @@ namespace AuroraLite
                         return reply;
                 }
 
-                throw new IOException("设备未返回匹配应答。");
+                throw new ConnectionIssue("REPLY", "未收到匹配的键盘应答", "请关闭其他键盘软件，重新插好 USB 再试。", true);
             }
             catch
             {
@@ -279,19 +305,19 @@ namespace AuroraLite
 
         private async Task WriteReport(byte[] body, byte[] report = null)
         {
-            if (stream == null)
+            var owner = stream;
+            if (owner == null)
                 throw new IOException("设备未连接。");
             if (body.Length > 64)
                 throw new ArgumentException();
             if (report == null)
                 report = new byte[65];
             Array.Copy(body, 0, report, 1, body.Length);
-            var owner = stream;
             var task = owner.WriteAsync(report, 0, report.Length);
             if (!task.IsCompleted && await Task.WhenAny(task, Task.Delay(1400)).ConfigureAwait(false) != task)
             {
                 Dispose();
-                throw new IOException("HID 写入超时，已断开。");
+                throw new ConnectionIssue("SEND", "向键盘发送请求超时", "请直连 USB，并关闭可能同时控制键盘的程序后重试。", true);
             }
 
             await task.ConfigureAwait(false);
@@ -299,27 +325,27 @@ namespace AuroraLite
 
         private async Task<byte[]> ReadReport(int timeout)
         {
-            if (stream == null)
+            var owner = stream;
+            if (owner == null)
                 throw new IOException("设备未连接。");
             byte[] b = new byte[65];
-            var owner = stream;
             var task = owner.ReadAsync(b, 0, b.Length);
-            if (await Task.WhenAny(task, Task.Delay(timeout)) != task)
+            if (!task.IsCompleted && await Task.WhenAny(task, Task.Delay(timeout)) != task)
             {
                 Dispose();
-                throw new IOException("HID 读取超时，已断开。");
+                throw new ConnectionIssue("TIMEOUT", "等待键盘应答超时", "请关闭网页驱动或其他键盘控制软件，换用电脑直连的 USB 接口后重试。", true);
             }
 
             int n = await task;
-            if (n < 2 || b[0] != 0)
-                throw new IOException("HID 报告格式不匹配。");
+            if (n < 2 || b[0] != 0 || (IsCandidate && n != 65))
+                throw new ConnectionIssue("REPORT", "键盘报文格式不同", "请核对型号与固件版本，复制诊断后反馈。");
             return b.Skip(1).Take(n - 1).ToArray();
         }
 
         public void Dispose()
         {
-            var old = stream;
-            stream = null;
+            verified = false;
+            var old = Interlocked.Exchange(ref stream, null);
             if (old != null)
                 try
                 {
@@ -328,144 +354,6 @@ namespace AuroraLite
                 catch
                 {
                 }
-        }
-
-        internal string InterfacePath { get; private set; }
-
-        internal static Guid HidClass
-        {
-            get
-            {
-                Guid guid;
-                Native.HidD_GetHidGuid(out guid);
-                return guid;
-            }
-        }
-
-        FileStream OpenNative()
-        {
-            Guid guid;
-            Native.HidD_GetHidGuid(out guid);
-            IntPtr set = Native.SetupDiGetClassDevs(ref guid, null, IntPtr.Zero, 0x12);
-            if (set == new IntPtr(-1))
-                throw new IOException("无法枚举 HID 设备。");
-            int lastError = 0;
-            try
-            {
-                for (uint i = 0;; i++)
-                {
-                    var data = new Native.InterfaceData();
-                    data.Size = Marshal.SizeOf(data);
-                    if (!Native.SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref guid, i, ref data))
-                        break;
-                    int size;
-                    Native.SetupDiGetDeviceInterfaceDetail(set, ref data, IntPtr.Zero, 0, out size, IntPtr.Zero);
-                    if (size < 8 || size > 32768)
-                        continue;
-                    IntPtr detail = Marshal.AllocHGlobal(size);
-                    try
-                    {
-                        Marshal.WriteInt32(detail, IntPtr.Size == 8 ? 8 : 6);
-                        if (!Native.SetupDiGetDeviceInterfaceDetail(set, ref data, detail, size, out size, IntPtr.Zero))
-                            continue;
-                        string path = Marshal.PtrToStringUni(IntPtr.Add(detail, 4));
-                        if (path == null || path.IndexOf("vid_1ca6&pid_1a14&mi_02", StringComparison.OrdinalIgnoreCase) < 0)
-                            continue;
-                        var handle = Native.CreateFile(path, 0xC0000000, 3, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero);
-                        if (handle.IsInvalid)
-                        {
-                            lastError = Marshal.GetLastWin32Error();
-                            handle.Dispose();
-                            continue;
-                        }
-
-                        IntPtr prep;
-                        bool ok = false;
-                        if (Native.HidD_GetPreparsedData(handle, out prep))
-                        {
-                            try
-                            {
-                                Native.Caps caps;
-                                ok = Native.HidP_GetCaps(prep, out caps) == 0x00110000 && caps.UsagePage == 0xffb0 && caps.Usage == 1 && caps.InputLength == 65 && caps.OutputLength == 65;
-                            }
-                            finally
-                            {
-                                Native.HidD_FreePreparsedData(prep);
-                            }
-                        }
-
-                        if (!ok)
-                        {
-                            handle.Dispose();
-                            continue;
-                        }
-
-                        try
-                        {
-                            var opened = new FileStream(handle, FileAccess.ReadWrite, 65, true);
-                            InterfacePath = path;
-                            return opened;
-                        }
-                        catch
-                        {
-                            handle.Dispose();
-                            throw;
-                        }
-                    }
-                    finally
-                    {
-                        Marshal.FreeHGlobal(detail);
-                    }
-                }
-            }
-            finally
-            {
-                Native.SetupDiDestroyDeviceInfoList(set);
-            }
-
-            throw new IOException("未能打开 AURORA65-V2 厂商接口。请关闭原厂驱动或其他 MANTELLO 窗口后重试。" + (lastError == 0 ? "" : " Windows 错误 " + lastError));
-        }
-
-        static class Native
-        {
-            [StructLayout(LayoutKind.Sequential)]
-            public struct InterfaceData
-            {
-                public int Size;
-                public Guid Guid;
-                public uint Flags;
-                public IntPtr Reserved;
-            }
-
-            [StructLayout(LayoutKind.Sequential)]
-            public struct Caps
-            {
-                public ushort Usage, UsagePage, InputLength, OutputLength, FeatureLength;
-                [MarshalAs(UnmanagedType.ByValArray, SizeConst = 17)]
-                public ushort[] Reserved;
-                public ushort Links, InButtons, InValues, InData, OutButtons, OutValues, OutData, FeatureButtons, FeatureValues, FeatureData;
-            }
-
-            [DllImport("hid.dll")]
-            public static extern void HidD_GetHidGuid(out Guid guid);
-            [DllImport("hid.dll")]
-            [return: MarshalAs(UnmanagedType.U1)]
-            public static extern bool HidD_GetPreparsedData(SafeFileHandle handle, out IntPtr data);
-            [DllImport("hid.dll")]
-            [return: MarshalAs(UnmanagedType.U1)]
-            public static extern bool HidD_FreePreparsedData(IntPtr data);
-            [DllImport("hid.dll")]
-            public static extern int HidP_GetCaps(IntPtr data, out Caps caps);
-            [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-            public static extern IntPtr SetupDiGetClassDevs(ref Guid guid, string enumerator, IntPtr hwnd, uint flags);
-            [DllImport("setupapi.dll", SetLastError = true)]
-            public static extern bool SetupDiEnumDeviceInterfaces(IntPtr set, IntPtr dev, ref Guid guid, uint index, ref InterfaceData item);
-            [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-            public static extern bool SetupDiGetDeviceInterfaceDetail(IntPtr set, ref InterfaceData d, IntPtr detail, int length, out int required, IntPtr device);
-            [DllImport("setupapi.dll")]
-            public static extern bool SetupDiDestroyDeviceInfoList(IntPtr set);
-            [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-            public static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr sa, uint creation, uint flags, IntPtr template);
         }
     }
 }

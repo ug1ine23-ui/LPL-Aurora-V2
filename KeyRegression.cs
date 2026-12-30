@@ -137,8 +137,78 @@ namespace AuroraLite
             Check(lamps.Count == 0, "missing space");
         }
 
+        // 完整走一次提交、回读和撤销。只使用内存里的模拟配置，不枚举 HID。
+        static void TestTravelGroup(int count)
+        {
+            var old = new byte[count][];
+            for (int i = 0; i < count; i++)
+            {
+                var p = KeyProtocol.Header(i, 4, 8);
+                p[7] = (byte)(i + 1);
+                AuroraDevice.SetU16(p, 23, 2800 + i);
+                old[i] = KeyProtocol.Travel(p, false, 1500 + i, 0, 0, 0, 50 + i, 95 + i);
+            }
+
+            int[] rt = { 0, 700, 500, 500, 0, 0 };
+            int[] typing = { 2000, 0, 0, 0, 0, 0 };
+            old[0] = KeyProtocol.Travel(old[0], true, 0, 700, 500, 500, 50, 95);
+            var next = KeyProtocol.TravelDraft(old, count == 4, count == 4 ? rt : typing, true);
+            for (int i = 0; i < count; i++)
+            {
+                var p = next[i];
+                Check(p.Skip(15).SequenceEqual(old[i].Skip(15)) && p[7] == old[i][7], "per-key calibration");
+                Check(count == 4 ? p[4] == 1 && AuroraDevice.U16(p, 9) == 700 && AuroraDevice.U16(p, 11) == 500 &&
+                    AuroraDevice.U16(p, 13) == 500 && AuroraDevice.U16(p, 5) == AuroraDevice.U16(old[i], 5) :
+                    p[4] == 0 && AuroraDevice.U16(p, 5) == 2000 && p.Skip(9).SequenceEqual(old[i].Skip(9)), "inactive mode");
+            }
+
+            var state = old.ToArray();
+            int calls = 0;
+            Func<Task<byte[][]>> read = () => Task.FromResult(state.ToArray());
+            Func<byte[], Task> write = p =>
+            {
+                state[KeyProtocol.Slot(p)] = p;
+                calls++;
+                return Task.FromResult(0);
+            };
+            var invalid = old.ToArray();
+            invalid[1] = (byte[])old[1].Clone();
+            AuroraDevice.SetU16(invalid[1], 23, 0);
+            Rejected(() => KeyProtocol.TravelDraft(invalid, true, rt, true));
+            AuroraDevice.SetU16(invalid[1], 23, 750);
+            Rejected(() => KeyProtocol.TravelDraft(invalid, true, rt, true));
+            invalid[1] = old[0];
+            Rejected(() => KeyProtocol.Commit(invalid, invalid, read, write).GetAwaiter().GetResult());
+            state[1] = next[1];
+            Rejected(() => KeyProtocol.Commit(old, next, read, write).GetAwaiter().GetResult());
+            Check(calls == 0, "stale group");
+            state[1] = old[1];
+            KeyProtocol.Commit(old, next, read, write).GetAwaiter().GetResult();
+            Check(KeyProtocol.Equal(state, next) && calls == (count == 4 ? 3 : 26), "only changed keys");
+            KeyProtocol.Commit(next, old, read, write).GetAwaiter().GetResult();
+            Check(KeyProtocol.Equal(state, old), "undo group");
+
+            // 第二次写入在设备上已生效但丢失应答。再次读回后只恢复实际改变的键。
+            calls = 0;
+            bool restored = false;
+            try
+            {
+                KeyProtocol.Commit(old, next, read, p =>
+                {
+                    var done = write(p);
+                    if (calls == 2)
+                        throw new IOException("missing acknowledgement");
+                    return done;
+                }).GetAwaiter().GetResult();
+            }
+            catch (IOException ex) { restored = ex.Message.Contains("已验证"); }
+            Check(restored && calls == 4 && KeyProtocol.Equal(state, old), "partial group rollback");
+        }
+
         internal static void Test()
         {
+            TestTravelGroup(4);
+            TestTravelGroup(26);
             SpaceFrames();
             Layout(0);
             Layout(4);

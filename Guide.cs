@@ -124,7 +124,7 @@ namespace AuroraLite
             Add(text, tourIndex, 7);
             tourTitle = Text("", 23, true);
             Add(text, tourTitle, 7);
-            tourCopy = Text("", 14, false, Tone("CDD0E0"));
+            tourCopy = Text("", 14, false, SubColor);
             tourCopy.LineHeight = 24;
             text.Children.Add(tourCopy);
             var card = new DockPanel();
@@ -162,7 +162,7 @@ namespace AuroraLite
             for (int j = 0; j < steps.Length; j++)
             {
                 steps[j].Background = j == i ? ActiveFill : GlassFill;
-                steps[j].Foreground = j == i ? ThemeLight : B(TextColor);
+                steps[j].Foreground = j == i ? ThemeLight : inkMain;
                 steps[j].BorderBrush = j == i ? ThemeEdge : GlassEdge;
             }
         }

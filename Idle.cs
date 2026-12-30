@@ -61,7 +61,7 @@ namespace AuroraLite
             if (model != null)
             {
                 parkedCameraPage = currentPage;
-                parkedProduct = model.ProductView;
+                parkedProduct = model.Home;
                 parkedYaw = model.Angle;
                 parkedPitch = model.Elevation;
                 parkedScale = model.Magnification;

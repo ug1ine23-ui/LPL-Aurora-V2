@@ -151,6 +151,7 @@ namespace AuroraLite
 
         void LoadAppearance()
         {
+            LoadFinish();
             try
             {
                 var look = File.Exists(LookPath) ? ReadLook(LookPath) : new Look();
@@ -176,11 +177,11 @@ namespace AuroraLite
             appearance = l;
             FollowKeyboardColor(DisplayTint);
             var root = (Grid)Content;
-            root.Background = l.Image == null ? (l.Follow && l.Theme == 0 ? PageFill : otherWalls[l.Theme]) : new ImageBrush(l.Image)
+            root.Background = daylight && l.Image == null ? daylightPage : l.Image == null ? (l.Follow && l.Theme == 0 ? PageFill : otherWalls[l.Theme]) : new ImageBrush(l.Image)
             {
                 Stretch = Stretch.UniformToFill
             };
-            wallShade.Background = B(Tone("070A14"));
+            wallShade.Background = daylight ? Brushes.White : B(Tone("070A14"));
             wallShade.Opacity = l.Image == null ? 0 : l.Shade / 100.0;
         }
 
@@ -217,7 +218,7 @@ namespace AuroraLite
                 CornerRadius = new CornerRadius(16),
                 BorderThickness = T(1),
                 BorderBrush = GlassEdge,
-                Background = B(Tone("FC161925"))
+                Background = paper
             };
             overlay.Children.Add(shell);
             Action dismiss = () =>
@@ -242,7 +243,7 @@ namespace AuroraLite
             var follow = new CheckBox
             {
                 IsChecked = draft.Follow,
-                Foreground = B(TextColor),
+                Foreground = inkMain,
                 Content = "强调色跟随键盘主色",
                 ToolTip = "跟随驱动中选定的主键区颜色。动态灯效不会让界面持续闪动。"
             };

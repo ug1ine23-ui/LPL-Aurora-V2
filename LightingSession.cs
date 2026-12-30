@@ -30,36 +30,21 @@ namespace AuroraLite
                 return;
             TargetChanged();
             await device.Connect();
-            detail.Text = "AURORA65-V2 · VID 1CA6 / PID 1A14 · 固件 " + device.Firmware + " · 协议 " + device.Protocol;
             Log(AuroraDevice.DescribeLighting(0, device.OriginalLighting));
-            await device.ReadLayout();
-            try
+            if (device.IsCandidate)
+                spaceLampReport = device.VerifiedLamps;
+            else
             {
-                await device.ReadAreas();
-            }
-            catch (Exception ex)
-            {
-                Log("装饰区域识别失败：" + ex.Message);
-                device.Areas.Clear();
-            }
-
-            if (!device.Connected)
-            {
-                await device.Connect();
                 await device.ReadLayout();
-            }
-
-            spaceLampReport = 0;
-            if (!skipLampQuery)
-            {
                 try
                 {
-                    spaceLampReport = await device.ReadSpaceLamps();
+                    device.ConnectionStage = "读取灯区";
+                    await device.ReadAreas();
                 }
                 catch (Exception ex)
                 {
-                    skipLampQuery = true;
-                    Log("未读到空格灯位，暂按单灯输出。" + ex.Message);
+                    Log("装饰区域识别失败：" + ex.Message);
+                    device.Areas.Clear();
                 }
 
                 if (!device.Connected)
@@ -67,8 +52,33 @@ namespace AuroraLite
                     await device.Connect();
                     await device.ReadLayout();
                 }
+
+                spaceLampReport = 0;
+                if (!skipLampQuery)
+                {
+                    try
+                    {
+                        device.ConnectionStage = "读取空格灯位";
+                        spaceLampReport = await device.ReadSpaceLamps();
+                    }
+                    catch (Exception ex)
+                    {
+                        skipLampQuery = true;
+                        Log("未读到空格灯位，暂按单灯输出。" + ex.Message);
+                    }
+
+                    if (!device.Connected)
+                    {
+                        await device.Connect();
+                        await device.ReadLayout();
+                    }
+                }
+
+                if (device.IsCandidate)
+                    throw new ConnectionIssue("CHANGED", "设备已更换", "请重新识别键盘。");
             }
 
+            device.ConnectionStage = "匹配物理键位";
             mapped = KeyboardModel.Map(keyboard.Keys, device.KeyCodes, device.Styles);
             spaceLighting.Configure(keyboard.Keys, device.KeyCodes, device.Styles, spaceLampReport);
             Log("空格灯位 · 设备报告 " + (spaceLampReport == 0 ? "未知" : spaceLampReport.ToString()) + " · 映射 " + spaceLighting.Count + " 个灯位" + (spaceLampReport > spaceLighting.Count ? "（位置未通过校验）" : ""));
@@ -79,6 +89,9 @@ namespace AuroraLite
                 speed.Value = device.OriginalLighting[3];
             }
 
+            device.ConnectionStage = "已匹配 " + mapped + " / " + keyboard.Keys.Count + " 个键位";
+            detail.Text = "AURORA65-V2 · VID 1CA6 / PID " + device.Pid + " · 固件 " + device.Firmware + " · 协议 " + device.Protocol;
+            device.RememberProfile();
             receivedFirstLighting = true;
             SaveLightingDiagnostics();
             TargetChanged();

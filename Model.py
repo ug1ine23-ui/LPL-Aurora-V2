@@ -5,6 +5,7 @@ from pathlib import Path
 root=Path(__file__).parent
 b.ops.wm.read_factory_settings(use_empty=True)
 s=b.context.scene
+silver='--' in sys.argv and 'hero3' in sys.argv[sys.argv.index('--')+1:]
 s.render.engine='CYCLES'
 s.cycles.samples=8
 s.cycles.use_denoising=True
@@ -212,7 +213,36 @@ def capmesh(x,y,w,k,h,slant,mode):
   if mode==0 and poly.index>=rimlen:poly.material_index=1
   elif mode==0 and 6*n<=poly.index<7*n:poly.material_index=2
  obj(me,x,y,base)
-for mode in range(3):
+if silver:
+ # Horizontal grain on rails, satin sides and unprinted tops.
+ black=mat('Ivory white',(.78,.754,.698),.015,.48)
+ dark=mat('Silver sides',(.48,.481,.477),.79,.29)
+ rim=mat('Brushed aluminium',(.71,.702,.669),.77,.31)
+ nt=rim.node_tree
+ uv=nt.nodes.new('ShaderNodeTexCoord')
+ vec=nt.nodes.new('ShaderNodeVectorMath');vec.operation='MULTIPLY'
+ vec.inputs[1].default_value=(.32,109,64)
+ grain=nt.nodes.new('ShaderNodeTexNoise');grain.inputs['Scale'].default_value=1.0
+ grain.inputs['Detail'].default_value=1.5
+ ramp=nt.nodes.new('ShaderNodeValToRGB')
+ ramp.color_ramp.elements[0].color=(.15,.145,.14,1)
+ ramp.color_ramp.elements[1].color=(.93,.91,.85,1)
+ nt.links.new(uv.outputs['Object'],vec.inputs[0])
+ nt.links.new(vec.outputs[0],grain.inputs[0])
+ nt.links.new(grain.outputs['Fac'],ramp.inputs[0])
+ nt.links.new(ramp.outputs[0],nt.nodes.get('Principled BSDF').inputs['Base Color'])
+ for ob in cl['shell'].objects:
+  for slot in ob.material_slots:
+   if slot.material.name=='Carbon':slot.material=dark
+   elif slot.material.name=='Anodized':slot.material=rim
+   elif slot.material.name=='Ink':slot.material=al
+ light((0,-8,9),14,265,(1,.96,.9))
+ light((-4,9,10),11,820,(1,.99,.95))
+ # Keep the engraving visible above the top row from the shared overview camera.
+ for ob in cl['shell'].objects:
+  if ob.type=='FONT': ob.location.y=2.82
+ s.cycles.samples=12
+for mode in range(4 if silver else 3):
  layer('cap'+str(mode))
  for k,x,y,w in keys:
   h,tilt=profile(y)
@@ -227,7 +257,11 @@ for mode in range(3):
    if k=="ESC":label="IPI"
    if k in "1234567890" and len(k)==1:label=k+" "+"!@#$%^&*()"["1234567890".index(k)]
    if k=="SPACE":label="AURORA V2"
-  if mode==1:
+  if mode==3:
+   if k in '1234567890' and len(k)==1: label=k+' '+ '!@#$%^&*()'['1234567890'.index(k)]
+   if k=='SPACE': shape(x,y-.43,base+h-.207,.57,.012,.023,red,.003)
+   else: text(label,x,y-.439,base+h-.148-tilt*.35,.156 if len(label)>2 else .192,red,m.pi/2-.205)
+  elif mode==1:
    text(label,x,y-.404,base+h-.145-tilt*.35,.174 if len(label)>2 else .22,red,m.pi/2-.205)
   else:
    off=.09 if k!='SPACE' and mode==0 else 0
@@ -291,6 +325,7 @@ for name in a:
     area.spaces.active.overlay.show_overlays=False
     area.spaces.active.shading.color_type='MATERIAL'
   b.ops.wm.save_as_mainfile(filepath=str(root/'Moshuang.blend'),compress=True,relative_remap=False)
+ elif name=='silverShell':render(name,['shell'])
  elif name.startswith('sample'):
   # Isolated A key from the same mesh, lit from a lower angle for profile review.
   try:

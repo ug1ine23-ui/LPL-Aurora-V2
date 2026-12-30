@@ -109,7 +109,7 @@ namespace AuroraLite
                 bool on = i == (int)zone;
                 zoneTabs[i].Background = on ? ActiveFill : buttonGlass;
                 zoneTabs[i].BorderBrush = on ? ThemeEdge : buttonEdge;
-                zoneNotes[i].Foreground = on ? ThemeLight : B(SubColor);
+                zoneNotes[i].Foreground = on ? ThemeLight : inkSub;
             }
 
             zoneChips[0].Background = B(PaintingKey ? ZoneColor : paint);
@@ -515,7 +515,7 @@ namespace AuroraLite
             brushOnly = new CheckBox
             {
                 Content = "仅改画笔",
-                Foreground = B(TextColor),
+                Foreground = inkMain,
                 Margin = new Thickness(12, 6, 0, 4)
             };
             brushOnly.Click += (s, e) =>
@@ -551,7 +551,7 @@ namespace AuroraLite
             keepEffect = new CheckBox
             {
                 Content = "保留动态灯效",
-                Foreground = B(TextColor),
+                Foreground = inkMain,
                 Margin = new Thickness(0, 6, 0, 8)
             };
             keepEffect.Click += (s, e) => ShowZones();

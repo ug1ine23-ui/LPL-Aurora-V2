@@ -101,7 +101,7 @@ namespace AuroraLite
 
         bool NoteTopRow(int i, string path)
         {
-            if (i < 0 || i >= 15 || checkedKeys[i] || path.IndexOf("VID_1CA6&PID_1A14", StringComparison.OrdinalIgnoreCase) < 0)
+            if (i < 0 || i >= 15 || checkedKeys[i] || path.IndexOf("VID_1CA6&PID_" + device.Pid + "&", StringComparison.OrdinalIgnoreCase) < 0)
                 return false;
             var k = keyboard.Keys[i];
             // A remap may send a top-row key from another position. Only use unambiguous defaults.

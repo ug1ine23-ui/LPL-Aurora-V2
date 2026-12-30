@@ -36,8 +36,13 @@ namespace AuroraLite
             if (!device.Connected && keyMode == 8 && travelType != null && values.Count == 6)
             {
                 keySnapshot = undoSource = undoTarget = null;
-                for (int i = 0; i < values.Count; i++)
-                    values[i].Text = draftValues[i];
+                loadingTravel = true;
+                try
+                {
+                    for (int i = 0; i < values.Count; i++)
+                        values[i].Text = draftValues[i];
+                }
+                finally { loadingTravel = false; }
             }
 
             TargetChanged();
@@ -106,6 +111,8 @@ namespace AuroraLite
             for (int i = 0; i < 6; i++)
             {
                 bool show = rt ? (travelFocus >= 4 ? i >= 4 : i >= 1 && i <= 3) : i == 0 || i >= 4;
+                if (GroupTravel && i >= 4)
+                    show = false;
                 rangeLines[i].Visibility = show ? Visibility.Visible : Visibility.Collapsed;
                 if (!show)
                     continue;
@@ -136,7 +143,7 @@ namespace AuroraLite
             {
                 "SOCD 急停",
                 "RS 深度优先",
-                "快速触发 RT",
+                "按键触发",
                 "DKS 动态键程",
                 "MPT 多段",
                 "MT 双效",
@@ -195,7 +202,7 @@ namespace AuroraLite
             };
             travelDial.Edit = n =>
             {
-                if (keyMode != 8 || values.Count != 6 || !values[travelFocus].IsEnabled)
+                if (keyMode != 8 || values.Count != 6 || !values[travelFocus].IsEnabled || values[travelFocus].IsReadOnly)
                     return;
                 values[travelFocus].Text = (n / 1000m).ToString("0.000", CultureInfo.InvariantCulture);
             };
@@ -243,7 +250,11 @@ namespace AuroraLite
                 field.GotKeyboardFocus += (s, e) => FocusTravel(n);
                 field.TextChanged += (s, e) =>
                 {
-                    RefreshTravel();
+                    if (!loadingTravel)
+                    {
+                        suggestion = null;
+                        RefreshTravel();
+                    }
                 };
                 (i < 4 ? mainRow : deadRow).Children.Add(frame);
             }
@@ -251,8 +262,9 @@ namespace AuroraLite
             travelFocus = 2;
             side.Children.Add(mainRow);
             side.Children.Add(draftLabel);
+            deadFields = deadRow;
             Button dead = null;
-            dead = Button("起始与触底死区  ＋", () =>
+            deadToggle = dead = Button("起始与触底死区  ＋", () =>
             {
                 bool show = deadRow.Visibility != Visibility.Visible;
                 if (!show && travelFocus >= 4)
@@ -278,6 +290,8 @@ namespace AuroraLite
             };
             travelType.SelectionChanged += (s, e) =>
             {
+                if (!loadingTravel)
+                    suggestion = null;
                 travelFocus = travelType.SelectedIndex == 1 ? 2 : 0;
                 KeyExample();
             };
@@ -299,9 +313,12 @@ namespace AuroraLite
 
         void RefreshTravel()
         {
-            if (travelDial == null || keyMode != 8 || values.Count != 6)
+            if (loadingTravel || travelDial == null || keyMode != 8 || values.Count != 6)
                 return;
             bool rt = travelType.SelectedIndex == 1;
+            if (GroupTravel && travelFocus >= 4)
+                travelFocus = rt ? 1 : 0;
+            MarkProfile();
             if (travelFocus < 4 && (rt == (travelFocus == 0)))
                 travelFocus = rt ? 2 : 0;
             for (int i = 0; i < 6; i++)
@@ -314,10 +331,17 @@ namespace AuroraLite
 
             byte[] report = keySnapshot == null ? null : keySnapshot[0];
             int max = KeyProtocol.TravelLimit(report);
-            int start = report == null ? 0 : Math.Max(0, DraftTravel(values[4]));
-            int end = report == null ? 0 : Math.Max(0, DraftTravel(values[5]));
+            int start = Math.Max(0, DraftTravel(values[4]));
+            int end = Math.Max(0, DraftTravel(values[5]));
             int lower = travelFocus < 2 ? Math.Max(1, start) : travelFocus < 4 ? 1 : 0;
             int upper = travelFocus < 2 ? max - end : travelFocus < 4 ? max - start - end : Math.Min(1000, max - 1 - (travelFocus == 4 ? end : start));
+            if (GroupTravel && report != null)
+            {
+                max = keySnapshot.Min(p => KeyProtocol.TravelLimit(p));
+                lower = travelFocus < 2 ? Math.Max(1, keySnapshot.Max(p => (int)AuroraDevice.U16(p, 15))) : 1;
+                upper = keySnapshot.Min(p => KeyProtocol.TravelLimit(p) - AuroraDevice.U16(p, 17) -
+                    (travelFocus < 2 ? 0 : AuroraDevice.U16(p, 15)));
+            }
             travelDial.Minimum = lower;
             travelDial.Maximum = Math.Max(lower, upper);
             UpdateTravelGuide(rt, max);
@@ -325,13 +349,22 @@ namespace AuroraLite
             travelDial.Value = DraftTravel(values[travelFocus]);
             if (report != null)
             {
-                int current = AuroraDevice.U16(report, travelOffsets[travelFocus]);
-                draftLabel.Text = "读取值 " + Mm(current) + " mm   /   " + (upper < lower ? "请检查死区" : "可调 " + Mm(lower) + " – " + Mm(upper) + " mm");
-                if (KeyProtocol.ReportedLimit(report) == 0)
-                    travelLegend.Text = "行程对比   /   协议范围，未报告上限";
+                string warning = TravelWarning();
+                int offset = travelOffsets[travelFocus];
+                int low = keySnapshot.Min(p => (int)AuroraDevice.U16(p, offset));
+                int high = keySnapshot.Max(p => (int)AuroraDevice.U16(p, offset));
+                string old = Mm(low) + (low == high ? "" : "–" + Mm(high));
+                draftLabel.Text = "读取值 " + old + " mm   /   " + (warning ?? ("可调 " + Mm(lower) + " – " + Mm(upper) + " mm"));
+                if (keySnapshot.Any(p => KeyProtocol.ReportedLimit(p) == 0))
+                    travelLegend.Text = "行程对比   /   未报告上限";
+                applyKeys.IsEnabled = warning == null && !busy && !closing && !live && !testing && device.Connected && mapped >= 60;
             }
             else
-                draftLabel.Text = device.Connected ? "未读取  /  读取配置后可调整" : "离线草稿   /   非键盘读数";
+            {
+                draftLabel.Text = live ? "仅预览   /   停止同步后读取行程" :
+                    device.Connected ? "读取后按实际行程校验" : "离线草稿   /   连接后按实际行程校验";
+                travelLegend.Text = "行程示意    /    未读取";
+            }
             travelDial.InvalidateVisual();
         }
 

@@ -1,6 +1,6 @@
 ﻿param(
-    [ValidateSet('layers','keys','colors','extra','spin','music','check','dots')]
-    [string[]]$Scenes = @('layers','keys','colors','extra','spin','music','check','dots')
+    [ValidateSet('layers','keys','colors','extra','spin','music','check','dots','orbit','reference','boards','identity','connection')]
+    [string[]]$Scenes = @('boards','identity','connection','orbit','layers','keys','colors','extra','spin','music','check','dots')
 )
 $ErrorActionPreference = 'Stop'
 $driver = Join-Path (Split-Path -Parent $PSScriptRoot) 'MANTELLO.exe'
@@ -20,7 +20,7 @@ $references = @(
     '/reference:System.Windows.Forms.dll'
     '/reference:System.Drawing.dll'
 )
-& "$fx\csc.exe" /nologo /optimize+ /platform:x64 /target:exe "/out:$testExe" @references (Join-Path $PSScriptRoot 'Walkthrough.cs') (Join-Path $PSScriptRoot 'StripChecks.cs')
+& "$fx\csc.exe" /nologo /optimize+ /platform:x64 /target:exe "/out:$testExe" @references (Join-Path $PSScriptRoot 'Walkthrough.cs') (Join-Path $PSScriptRoot 'StripChecks.cs') (Join-Path $PSScriptRoot 'ConnectionChecks.cs') (Join-Path $PSScriptRoot 'IdentityChecks.cs')
 if ($LASTEXITCODE -ne 0) { throw '离屏测试程序编译失败' }
 
 foreach ($scene in $Scenes) {

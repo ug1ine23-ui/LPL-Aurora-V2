@@ -139,7 +139,8 @@ namespace AuroraLite
             }
             catch (Exception ex)
             {
-                lines.Add("Probe: " + ex.Message);
+                lines.Add(d.ConnectionSummary(ConnectionIssue.Describe(ex)));
+                Environment.ExitCode = 2;
             }
             finally
             {

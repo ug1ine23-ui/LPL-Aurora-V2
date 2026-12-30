@@ -99,8 +99,9 @@ namespace AuroraLite
                 root.UpdateLayout();
                 if (keyOptions[firstKey.SelectedIndex] != keyboard.Keys[enter] || !travelDial.LoadedFace || travelDial.ActualWidth < 100)
                     throw new Exception("Target selection");
+                travelType.SelectedIndex = 1;
                 travelDial.FromPoint(new Point(travelDial.ActualWidth / 2, 8));
-                if (TravelValue(values[2]) != 1700)
+                if (travelDial.Maximum != 3200 || TravelValue(values[2]) != 1600)
                     throw new Exception("RT dial pointer");
                 values[2].Text = "0.0005";
                 if (travelDial.Value >= 0)
@@ -313,7 +314,7 @@ namespace AuroraLite
                 model.View(0, 83, 1);
                 int picked = model.HitKey(new Point(model.ActualWidth / 2, model.ActualHeight / 2));
                 if (picked < 0 || keyboard.Keys[picked].Y != 2)
-                    throw new Exception("3d hit " + picked);
+                    throw new Exception("3d hit " + picked + " at " + model.RenderSize + " child " + ((FrameworkElement)model.Children[0]).RenderSize);
                 model.Pick(picked);
                 if (!keyboard.Keys[picked].Selected || keyboard.Keys.Count(k => k.Selected) != 1)
                     throw new Exception("3d selection");
@@ -457,7 +458,10 @@ namespace AuroraLite
                 Navigate("性能设置");
                 ShowKeyMode(page == "dks" ? 1 : page == "performance" ? 6 : 8);
                 if (page == "rt")
+                {
+                    travelType.SelectedIndex = 1;
                     SelectTriggerKey(keyboard.Keys.ToList().FindIndex(k => k.Label == "ENTER"));
+                }
             }
             else if (page == "device")
                 Navigate("设备与日志");

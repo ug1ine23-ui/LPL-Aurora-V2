@@ -41,7 +41,7 @@ namespace AuroraLite
             double cx = 812 - 72 * ex, cy = 403 - 8 * ex;
             // A single orthographic scale keeps the caps and the other layers in registration.
             double sh = width / 18, sv = sh;
-            Halo(cx, cy + 148 + ex * 26, 498, 83, "E6000000");
+            Halo(cx, cy + 148 + ex * 26, 498, 83, day ? "67788DA9" : "E6000000");
             d.PushClip(new RectangleGeometry(viewport));
             double tilt = angle * (1 - .88 * ex) * (1 - .35 * flat);
             var rotate = new RotateTransform(tilt, cx, cy);
@@ -76,7 +76,7 @@ namespace AuroraLite
                 "plate",
                 "pcb",
                 "foam",
-                "shell"
+                cap == Silver ? "silverShell" : "shell"
             };
             double totalFocus = 0;
             for (int j = 0; j < 6; j++)
@@ -168,7 +168,7 @@ namespace AuroraLite
                     int idx = j;
                     var r = R(cx + sh * (key.X - 8) + 1, ty + sh * (key.Y - 2.5) + 1, sh * key.W - 2, sh - 2);
                     if (picked.Contains(j))
-                        Box(r, "57" + red, 5, "FFF2EB");
+                        d.DrawRoundedRectangle(null, P("FFFFFF", 1.65), r, 5, 5);
                     Bind(rotate.TransformBounds(r), () =>
                     {
                         if (!picked.Add(idx))
@@ -309,21 +309,21 @@ namespace AuroraLite
             Bind(R(337, 462, 789, 172), () =>
             {
             });
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < caps.Length; i++)
             {
                 int idx = i;
-                double x = 349 + i * 186;
-                Rect area = R(x, 471, 177, 154);
+                double x = 349 + i * 140;
+                Rect area = R(x, 471, 134, 154);
                 if (cap == i)
                     Box(area, "1C" + red, 9, "9D" + red);
-                d.DrawImage(Lit("sample" + i), R(x + 8, 473, 161, 161 * 300.0 / 396));
-                T(caps[i], x + 89, 595, 14, cap == i ? white : muted, cap == i, 1);
-                Bind(area, () => cap = idx);
+                d.DrawImage(Lit("sample" + i), R(x + 3, 486, 128, 128 * 300.0 / 396));
+                T(caps[i], x + 67, 595, 14, cap == i ? white : muted, cap == i, 1);
+                Bind(area, () => ChooseFinish(idx));
             }
 
             Line(915, 482, 915, 615);
             T("1U 键帽  ·  前侧", 936, 484, 15, white, true);
-            T("Cherry 原厂高度", 936, 512, 14, white);
+            T(cap == Silver ? "侧刻外观示意" : "Cherry 原厂高度", 936, 512, 14, white);
             Dot(951, 559, 14, "606977", "B4B9C2");
             Box(R(942, 556, 18, 6), "13161A");
             Box(R(948, 550, 6, 18), "13161A");

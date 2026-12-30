@@ -82,7 +82,7 @@ namespace AuroraLite
                 Height = 6,
                 Maximum = 67,
                 Foreground = B(AccentColor),
-                Background = B(SurfaceColor)
+                Background = paper
             };
             Add(p, checkBar, 12);
             checkDetail = Text("", 15, true, AccentColor);

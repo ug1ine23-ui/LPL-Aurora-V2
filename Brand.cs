@@ -10,15 +10,15 @@ using System.Reflection;
 
 [assembly: AssemblyTitle("MANTELLO")]
 [assembly: AssemblyProduct("MANTELLO")]
-[assembly: AssemblyVersion("1.0.2.0")]
-[assembly: AssemblyFileVersion("1.0.2.0")]
-[assembly: AssemblyInformationalVersion("1.0.2")]
+[assembly: AssemblyVersion("1.0.10.0")]
+[assembly: AssemblyFileVersion("1.0.10.0")]
+[assembly: AssemblyInformationalVersion("1.0.10")]
 namespace AuroraLite
 {
     // 同一个图标资源用于侧栏、窗口和托盘 / One asset for every display scale.
     internal static class Brand
     {
-        public const string Version = "1.0.2";
+        public const string Version = "1.0.10";
         public static readonly BitmapSource Cape;
         public static readonly BitmapSource Small;
         public static readonly Geometry Wordmark;
@@ -65,13 +65,13 @@ namespace AuroraLite
             header.Children.Add(railCape);
             var label = Stack();
             label.VerticalAlignment = VerticalAlignment.Center;
-            label.Children.Add(new System.Windows.Shapes.Path { Data = Brand.Wordmark, Fill = B(TextColor), Stretch = Stretch.Uniform, Width = 121, Height = 15 });
+            label.Children.Add(new System.Windows.Shapes.Path { Data = Brand.Wordmark, Fill = inkMain, Stretch = Stretch.Uniform, Width = 121, Height = 15 });
             var version = Row();
             version.Margin = new Thickness(0, 5, 0, 0);
             var line = Text("键盘控制", 11, true);
             line.Foreground = ThemeLight;
             version.Children.Add(line);
-            version.Children.Add(Text("    1.0.2  测试版", 10, false, SubColor));
+            version.Children.Add(Text("    " + Brand.Version + "  测试版", 10, false, SubColor));
             label.Children.Add(version);
             header.Children.Add(label);
             header.MouseLeftButtonDown += (s, e) =>
@@ -161,6 +161,11 @@ namespace AuroraLite
             // their artwork, then present the keyboard colour controls on launch.
             if (currentPage == ArtMode && zone != Zone.Main)
                 OpenRailColor(0);
+            if (!RestoreMode())
+            {
+                ShowBoards(true);
+                return;
+            }
             if (SystemParameters.ClientAreaAnimation)
                 PlayIntro();
             Run(ConnectOnOpen);

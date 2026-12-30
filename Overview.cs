@@ -14,6 +14,7 @@ namespace AuroraLite
         {
             overview = new OverviewCanvas
             {
+                FinishChanged = OnFinishChanged,
                 Tint = FollowKeyboardColor,
                 Apply = ApplyOverviewColor,
                 Route = OpenFromOverview
@@ -25,7 +26,7 @@ namespace AuroraLite
             };
             return new Border
             {
-                Background = B(Tone("9B101216")),
+                Background = paper,
                 BorderBrush = GlassEdge,
                 BorderThickness = T(1),
                 CornerRadius = new CornerRadius(11),
@@ -64,20 +65,10 @@ namespace AuroraLite
                 overview.Accent(appliedAccent.Value);
         }
 
-        bool transferringSelection;
         void SelectOverviewKeys(int[] selectedKeys)
         {
-            if (selectedKeys.Length == 0)
-                return;
-            transferringSelection = true;
-            try
-            {
+            if (selectedKeys.Length > 0)
                 keyboard.Select(k => Array.IndexOf(selectedKeys, keyboard.Keys.IndexOf(k)) >= 0);
-            }
-            finally
-            {
-                transferringSelection = false;
-            }
         }
 
         void OpenFromOverview(int route)

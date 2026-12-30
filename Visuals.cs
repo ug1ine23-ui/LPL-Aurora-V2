@@ -204,7 +204,7 @@ namespace AuroraLite
 
         // Style coordinates use quarter-key units. A 65% board may reserve an unused row
         // above Esc. Infer the origin from the whole layout, independently of USB slot order.
-        static int? RowOrigin(List<KeyDef> keys, ushort[] codes, ushort[] styles)
+        internal static int? RowOrigin(List<KeyDef> keys, ushort[] codes, ushort[] styles)
         {
             var votes = new Dictionary<int, int>();
             int anchors = 0;
@@ -328,7 +328,7 @@ namespace AuroraLite
                     fill.GradientStops[1].Color = ColorMath.Lerp(Color.FromRgb(17, 17, 24), c, .11);
                 }
 
-                var edge = k.Selected ? ColorMath.Lerp(c, Color.FromRgb(207, 211, 227), .43) : ColorMath.Lerp(Color.FromRgb(68, 70, 77), c, .65);
+                var edge = k.Selected ? Colors.White : ColorMath.Lerp(Color.FromRgb(68, 70, 77), c, .65);
                 if (rim.Color != edge)
                     rim.Color = edge;
                 double stroke = k.Selected ? 1.25 : 1;
@@ -389,7 +389,7 @@ namespace AuroraLite
 
             d.DrawDrawing(legends);
             if (drag.HasValue)
-                d.DrawRectangle(new SolidColorBrush(Color.FromArgb(35, 237, 72, 92)), new Pen(new SolidColorBrush(Color.FromRgb(237, 72, 92)), 1), drag.Value);
+                d.DrawRectangle(null, new Pen(Brushes.White, 1), drag.Value);
         }
 
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)

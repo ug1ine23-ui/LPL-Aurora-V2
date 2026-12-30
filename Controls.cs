@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -22,6 +22,9 @@ namespace AuroraLite
     {
         void InstallTheme()
         {
+            Resources["ControlInk"] = inkMain.Clone();
+            Resources["ControlFace"] = B(Tone("202732"));
+            Resources["ItemHover"] = B(Tone("354052"));
             Resources["AuroraAccent"] = ActionFill.Clone();
             Resources["AuroraSelection"] = ActiveFill.Clone();
             // 主题随 EXE 一起发布。动态颜色仍挂在窗口资源上，用户切换主题时可以单独替换。
@@ -50,7 +53,7 @@ namespace AuroraLite
             return new TextBlock
             {
                 Text = s,
-                Foreground = B(c ?? TextColor),
+                Foreground = c == null || c == TextColor ? inkMain : c == SubColor ? inkSub : B(c.Value),
                 FontSize = size,
                 FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
                 TextWrapping = TextWrapping.Wrap,
@@ -81,8 +84,9 @@ namespace AuroraLite
             return Glass(child, false);
         }
 
-        static readonly Color buttonInk = Tone("110F19"), buttonText = Tone("EEEAF0FF");
-        static readonly Brush buttonGlass = Wash(90, "F02F3035", "F01D1E22");
+        static readonly Color buttonInk = Tone("110F19");
+        static Color buttonText { get { return Tone("EEEAF0FF"); } }
+        static readonly Brush buttonGlass = Wash(90, "F02F3035", "F01D1E22").Clone();
         static readonly Brush buttonEdge = Wash(90, "537F848E", "35555962");
         static ControlTemplate buttonSkin;
         static Button Button(string text, Action action, bool primary = false)
@@ -93,7 +97,7 @@ namespace AuroraLite
                 Padding = new Thickness(13, 8, 13, 8),
                 Margin = new Thickness(0, 0, 8, 8),
                 FontWeight = primary ? FontWeights.SemiBold : FontWeights.Normal,
-                Foreground = primary ? B(buttonInk) : B(buttonText),
+                Foreground = primary ? B(buttonInk) : inkButton,
                 Background = primary ? ActionFill : buttonGlass,
                 BorderThickness = T(1),
                 BorderBrush = primary ? ThemeEdge : buttonEdge,
@@ -122,8 +126,8 @@ namespace AuroraLite
                 MinHeight = 32,
                 Padding = new Thickness(8, 5, 8, 5),
                 Margin = new Thickness(0, 5, 10, 7),
-                Foreground = B(TextColor),
-                Background = B(BackgroundColor),
+                Foreground = inkMain,
+                Background = paper,
                 BorderBrush = B(LineColor),
                 CaretBrush = B(AccentColor),
                 VerticalContentAlignment = VerticalAlignment.Center
@@ -170,3 +174,4 @@ namespace AuroraLite
         }
     }
 }
+

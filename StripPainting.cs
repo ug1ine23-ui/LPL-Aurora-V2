@@ -39,7 +39,7 @@ namespace AuroraLite
             blank.ToolTip = "只清空当前灯条，保留画笔颜色。可撤销。";
             header.Children.Add(blank);
             header.Children.Add(Button("撤销", UndoDrawing));
-            magnify = new CheckBox { Content = "放大画布", Foreground = B(TextColor), Margin = new Thickness(6, 4, 0, 4) };
+            magnify = new CheckBox { Content = "放大画布", Foreground = inkMain, Margin = new Thickness(6, 4, 0, 4) };
             magnify.Checked += (s, e) => ResizeGrid();
             magnify.Unchecked += (s, e) => ResizeGrid();
             header.Children.Add(magnify);

@@ -150,7 +150,7 @@ namespace AuroraLite
             if (appliedAccent.HasValue && appliedAccent.Value == c)
                 return;
             appliedAccent = c;
-            ThemeLight.Color = ColorMath.Lerp(c, Colors.White, .36);
+            ThemeLight.Color = daylight ? ColorMath.Lerp(c, Tone("142038"), .53) : ColorMath.Lerp(c, Colors.White, .36);
             ThemeEdge.Color = ColorMath.Lerp(c, Colors.Black, .42);
             ChangeStops(ActionFill, ColorMath.Lerp(c, Colors.White, .24), c, ColorMath.Lerp(c, Colors.Black, .07));
             // Templates can freeze their resource. Never share a brush that must stay mutable.
@@ -164,7 +164,7 @@ namespace AuroraLite
             var tint = railTint.GradientStops;
             tint[0].Color = Color.FromArgb(31, c.R, c.G, c.B);
             tint[1].Color = Color.FromArgb(0, c.R, c.G, c.B);
-            var glass = ColorMath.Lerp(Color.FromRgb(32, 36, 42), c, .043);
+            var glass = ColorMath.Lerp(daylight ? Colors.White : Color.FromRgb(32, 36, 42), c, .043);
             ((GradientBrush)GlassFill).GradientStops[0].Color = Color.FromArgb(232, glass.R, glass.G, glass.B);
         }
     }

@@ -37,18 +37,18 @@ namespace AuroraLite
                 motion = !motion;
             }, false, motion ? "\uE768" : "\uE769");
             Line(308, 727, 1315, 727);
-            T("键帽外观", 308, 748, 16, white, true);
+            T("键盘外观", 308, 748, 16, white, true);
             T("适配说明  ↗", 722, 750, 13, muted, false, 2);
             Bind(R(628, 740, 100, 32), () => panel = 5);
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < caps.Length; i++)
             {
                 int j = i;
-                double x = 308 + 140 * i;
-                var r = R(x, 783, 133, 76);
+                double x = 308 + 105 * i;
+                var r = R(x, 783, 99, 76);
                 Box(r, cap == i ? "23" + red : "1D2025", 9, cap == i ? red : edge);
-                d.DrawImage(Art("sample" + i), R(x + 36, 783, 61, 61 * 300.0 / 396));
-                T(caps[i], x + 66, 830, 13, cap == i ? white : "BFC3CD", cap == i, 1);
-                Bind(r, () => cap = j);
+                d.DrawImage(Art("sample" + i), R(x + 19, 783, 61, 61 * 300.0 / 396));
+                T(caps[i], x + 50, 830, 13, cap == i ? white : "BFC3CD", cap == i, 1);
+                Bind(r, () => ChooseFinish(j));
             }
 
             Line(752, 748, 752, 862);
@@ -228,7 +228,7 @@ namespace AuroraLite
             });
             T("键帽适配说明", 540, 291, 23, white, true);
             Button("关闭", R(1011, 289, 85, 34), () => panel = 0);
-            T("客服确认   /   Cherry 原厂高度，空格 6.25U，下灯位。", 540, 367, 16, white, true);
+            T(cap == Silver ? "银白侧刻   /   参照实物照片，硬件兼容性待验证。" : "客服确认   /   Cherry 原厂高度，空格 6.25U，下灯位。", 540, 367, 16, white, true);
             T("驱动布局   /   右 Shift 1.75U，Enter 2.25U，退格 2U。", 540, 416, 15);
             T("透光侧刻的字符朝向使用者。下灯位与前沿四排点阵分属不同部件。更换前请核对轴心、行高、裙边和卫星轴。仅凭套装键数或高度名称无法确认兼容。", 540, 464, 15, muted, false, 0, 553);
         }
@@ -236,6 +236,18 @@ namespace AuroraLite
         internal void TransferSelection(Action<int[]> action)
         {
             action(picked.ToArray());
+        }
+
+        internal const int Silver = 3;
+        internal Action<int> FinishChanged;
+        internal void ChooseFinish(int index)
+        {
+            if (index == cap || index < 0 || index >= caps.Length)
+                return;
+            cap = index;
+            Repaint();
+            if (FinishChanged != null)
+                FinishChanged(index);
         }
 
         internal int CapStyle
@@ -325,9 +337,12 @@ namespace AuroraLite
             Find(Pt(468, 799)).A();
             if (cap != 1)
                 throw new Exception("R2 side");
-            Find(Pt(648, 799)).A();
+            Find(Pt(570, 799)).A();
             if (cap != 2)
                 throw new Exception("R2 matte");
+            Find(Pt(675, 799)).A();
+            if (cap != Silver)
+                throw new Exception("Silver finish");
             Find(Pt(330, 799)).A();
             if (cap != 0)
                 throw new Exception("R2 original");

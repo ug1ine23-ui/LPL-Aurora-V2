@@ -84,7 +84,7 @@ namespace AuroraLite
             loginToggle = new CheckBox
             {
                 Content = "开机自启并同步",
-                Foreground = B(TextColor),
+                Foreground = inkMain,
                 FontWeight = FontWeights.SemiBold,
                 ToolTip = "登录 Windows 后在托盘运行，自动同步上次成功输出的灯效。音乐灯效会使用上次的系统播放设备。请保留此程序的位置。"
             };
@@ -298,15 +298,19 @@ namespace AuroraLite
                     activeMatrix = null;
                     areaBackups.Clear();
                     RefreshMatrixAreas();
-                    if (!(ex is IOException) || ex is InvalidDataException)
+                    var issue = ConnectionIssue.Describe(ex);
+                    // 同厂商其他外设可能先于键盘就绪，登录任务仍按原先的退避间隔等待。
+                    if (!(ex is IOException) || ex is InvalidDataException || (!issue.Retry && !issue.WaitForArrival))
                     {
+                        if (deviceMissing)
+                            ShowConnectionNotice(issue);
                         LoginFailed(ex.Message);
                         return;
                     }
 
                     Log("等待设备，" + pause + " 秒后重试。" + ex.Message);
-                    if (deviceMissing && (!lostConnection || !LoginPending))
-                        ShowConnectionNotice(true, LoginPending);
+                    if (deviceMissing && (!lostConnection || lastIssue == null || issue.Code != lastIssue.Code || !LoginPending))
+                        ShowConnectionNotice(issue, LoginPending);
                     tray.Text = "MANTELLO · 等待设备就绪";
                 }
                 finally

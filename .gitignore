@@ -1,4 +1,4 @@
-Cape.ico
+﻿Cape.ico
 MANTELLO.exe
 *.log
 *.tmp
@@ -10,3 +10,7 @@ qa/retest-*.txt*
 --*-test.txt
 ui-errors.txt
 qa/review-*/
+
+/tools/IdentifyVersion.g.cs
+/tools/MANTELLO-USB.exe
+qa/usb-*/

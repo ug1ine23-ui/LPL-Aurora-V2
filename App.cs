@@ -70,7 +70,15 @@ namespace AuroraLite
         {
             get
             {
-                return editSecond ? secondary : paint;
+                if (editSecond)
+                    return secondary;
+                if (currentPage == "灯光工作室" && effect == "静态")
+                {
+                    var first = keyboard.Keys.FirstOrDefault(k => k.Selected);
+                    if (first != null && keyboard.Keys.All(k => !k.Selected || k.Paint == first.Paint))
+                        return first.Paint;
+                }
+                return paint;
             }
         }
 
@@ -100,8 +108,8 @@ namespace AuroraLite
             MinWidth = 980;
             MinHeight = 720;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            Background = B(BackgroundColor);
-            Foreground = B(TextColor);
+            Background = paper;
+            Foreground = inkMain;
             FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
             FontSize = 13;
             InstallTheme();
@@ -220,6 +228,10 @@ namespace AuroraLite
             status = Text("●  未连接", 13, true, SubColor);
             status.Margin = new Thickness(0, 0, 15, 7);
             actions.Children.Add(status);
+            AddBoardControls(actions);
+            var fit = new Viewbox { Child = actions, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
+                HorizontalAlignment = HorizontalAlignment.Right };
+            top.SizeChanged += (s,e) => fit.MaxWidth = Math.Max(380, e.NewSize.Width - 148);
             actions.Children.Add(Button("外观", OpenAppearance));
             actions.Children.Add(Button("赞助开发 ♥", ShowSponsor));
             actions.Children.Add(Button("固件更新 ↗", OfficialUpdate));
@@ -234,8 +246,8 @@ namespace AuroraLite
             actions.Children.Add(warning);
             connectBtn = Button("连接键盘", () => Run(ConnectFromWindow), true);
             actions.Children.Add(connectBtn);
-            Grid.SetColumn(actions, 1);
-            top.Children.Add(actions);
+            Grid.SetColumn(fit, 1);
+            top.Children.Add(fit);
             feedbackBar = new Border
             {
                 Height = 2,
@@ -284,7 +296,7 @@ namespace AuroraLite
         static string PageDescription(string name)
         {
             if (name == OverviewPage)
-                return "适配 IPI 极光 65 V2 · 墨霜   /   67 键";
+                return "适配 IPI 极光 65 V2   /   67 键   ·   外观预览";
             if (name == GuidePage)
                 return "探索灯光、点阵与按键响应";
             if (name == CheckPage)
@@ -298,7 +310,7 @@ namespace AuroraLite
             if (name == "灯光工作室")
                 return "键位配色与动态灯效";
             if (name == "性能设置")
-                return "选择键帽后自动读取，确认后才会写入";
+                return "选场景或点键帽，确认后才写入";
             return "设备参数与连接记录";
         }
 
@@ -322,6 +334,8 @@ namespace AuroraLite
             if (currentPage == "音乐与点阵" && name != currentPage)
                 spectrum.Clear();
             currentPage = name;
+            if (name == "灯光工作室")
+                RefreshEditor(true);
             PreviewPage();
             QueueRead();
             if (name == OverviewPage)
@@ -357,7 +371,7 @@ namespace AuroraLite
             foreach (var item in nav)
             {
                 bool active = item.Key == (name == "灯光工作室" ? ArtMode : name);
-                item.Value.Foreground = active ? ThemeLight : B(Tone("C9DDE4F6"));
+                item.Value.Foreground = active ? ThemeLight : inkNav;
                 item.Value.Background = active ? ActiveFill : Brushes.Transparent;
                 item.Value.BorderBrush = active && item.Value.Tag is TextBlock ? ThemeEdge : Brushes.Transparent;
                 navMarkers[item.Key].Opacity = active ? 1 : 0;
@@ -419,7 +433,7 @@ namespace AuroraLite
             if (status != null)
             {
                 status.Text = testing && hardwareTest ? "●  测试中" : busy ? "●  处理中" : ready ? "●  已连接" : "●  未连接";
-                status.Foreground = B(ready ? Color.FromRgb(98, 212, 155) : SubColor);
+                status.Foreground = ready ? B(daylight ? Tone("126D4D") : Color.FromRgb(98, 212, 155)) : inkSub;
             }
 
             if (liveBtn != null)

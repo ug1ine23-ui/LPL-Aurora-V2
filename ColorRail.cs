@@ -254,7 +254,7 @@ namespace AuroraLite
             UpdateRail();
             return new Border
             {
-                Background = Wash(90, "2A0B0D10", "58090C10"),
+                Background = inset,
                 BorderBrush = GlassEdge,
                 BorderThickness = T(1),
                 CornerRadius = new CornerRadius(10),
@@ -466,7 +466,7 @@ namespace AuroraLite
             wrap.Children.Add(Sub(live ? "请先停止输出，再切换方案。" : items.Count == 0 ? "可打开已有的 .aurora 文件。保存或打开后，这里会显示最近六份方案。" : "点击恢复整套配色、灯效和灯条。更早的方案可从文件打开。"));
             return new Border
             {
-                Background = B(Tone("1A1D23")),
+                Background = paper,
                 BorderBrush = GlassEdge,
                 BorderThickness = T(1),
                 Padding = T(13),
@@ -576,7 +576,7 @@ namespace AuroraLite
                 model.Product(style);
                 root.UpdateLayout();
                 model.TestProduct();
-                model.ShowFrame(keyboard.Keys.Select(k => k.Paint).ToArray(), stageFront, stageRear, .105);
+                model.ShowFrame(keyboard.Keys.Select(k => k.Paint).ToArray(), stageFront, stageRear, 0);
             }
 
             ShowProduct();

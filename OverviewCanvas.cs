@@ -76,6 +76,7 @@ namespace AuroraLite
 
         int mode, cap, zone, drag, panel, sel = -1, hover = -1, lastKey = -1;
         double split, flat, zoom = 1, angle, downX, oldAngle;
+        internal bool AllowMotion { get { return motion && SystemParameters.ClientAreaAnimation; } }
         bool motion = SystemParameters.ClientAreaAnimation, grid = true, rendering;
         int[] hues =
         {
@@ -124,7 +125,8 @@ namespace AuroraLite
         {
             "烟黑果冻",
             "纯黑侧刻",
-            "磨砂黑"
+            "磨砂黑",
+            "银白侧刻"
         };
         string[] zones =
         {
@@ -420,7 +422,7 @@ namespace AuroraLite
         // The red channel is baked into the offline render. Tint only illuminated pixels.
         BitmapSource Lit(string n)
         {
-            if (n == "shell" || n == "foam" || n == "plate")
+            if (n == "silverShell" || n == "shell" || n == "foam" || n == "plate")
                 return Art(n);
             int amt = drag == 2 && zone == 0 ? (int)Math.Round(20 * power[0]) * 5 : (int)Math.Round(100 * power[0]);
             if ((hues[0] == 0 || colors[hues[0]] == "FF2234") && amt == 100)
@@ -504,9 +506,32 @@ namespace AuroraLite
             d.DrawRoundedRectangle(b, border == null ? null : P(border), r, rad, rad);
         }
 
+        bool day;
+        internal void ChangeSurface(bool light)
+        {
+            day = light;
+            pattern = null;
+            Repaint();
+        }
+
+        string Surface(string value)
+        {
+            if (!day) return value;
+            switch(value)
+            {
+                case "F0F1F3": return "23324B";
+                case "E80D0F12": return "F7F9FC";
+                case "F414161B": return "E9EFF7";
+                case "EB181B20": case "1D2025": case "1F2229": return "FFFFFF";
+                case "343842": case "2B2F37": return "CFDBEB";
+            }
+            if (value.Length == 8 && value[2] == '1' && value[0]=='F') return "FCFFFFFF";
+            return value;
+        }
+
         void Box(Rect r, string b, double rad = 0, string border = null)
         {
-            Box(r, B(b), rad, border);
+            Box(r, B(Surface(b)), rad, day && border == edge ? "4495A4BA" : border);
         }
 
         void Line(double a, double b, double x, double y, string c = edge, double w = 1)
@@ -528,6 +553,8 @@ namespace AuroraLite
 
         void T(string s, double x, double y, double size = 14, string col = white, bool bold = false, int align = 0, double wrap = 0, string font = "Microsoft YaHei UI")
         {
+            if (day && col != red)
+                col = col == "15171A" ? "FFFFFF" : col == white ? "14223A" : "41546C";
             var ft0 = new FormattedText(s, CultureInfo.GetCultureInfo("zh-CN"), FlowDirection.LeftToRight, new Typeface(new FontFamily(font), FontStyles.Normal, bold ? FontWeights.SemiBold : FontWeights.Normal, FontStretches.Normal), size, B(col), 1.0);
             if (wrap > 0)
             {
@@ -575,7 +602,7 @@ namespace AuroraLite
             hits.Clear();
             d.PushClip(new RectangleGeometry(R(0, 0, W, H)));
             Box(R(0, 0, W, H), "E80D0F12");
-            Halo(824, 327, 765, 528, "28" + red);
+            Halo(824, 327, 765, 528, (day ? "10" : "28") + red);
             if (grid)
             {
                 if (pattern == null)
@@ -584,7 +611,7 @@ namespace AuroraLite
                     using (var ctx = pattern.Open())
                         for (int y = 103; y < 647; y += 22)
                             for (int x = 307; x < 1340; x += 22)
-                                ctx.DrawEllipse(B("22C1CEDB"), null, Pt(x, y), .8, .8);
+                                ctx.DrawEllipse(B(day ? "40516584" : "22C1CEDB"), null, Pt(x, y), .8, .8);
                     pattern.Freeze();
                 }
 

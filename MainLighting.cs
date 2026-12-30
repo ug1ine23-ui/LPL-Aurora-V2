@@ -267,6 +267,8 @@ namespace AuroraLite
             }
 
             effect = m;
+            if (currentPage == "灯光工作室")
+                RefreshEditor(true);
             UpdateRail();
             if (category != null && effects.ContainsKey(m) && effects[m].Visibility == Visibility.Collapsed)
             {
@@ -307,11 +309,12 @@ namespace AuroraLite
         {
             if (selected != null)
                 selected.Text = "已选择 " + keyboard.Keys.Count(k => k.Selected) + " 键";
-            var chosen = keyboard.Keys.Where(k => k.Selected).ToList();
-            if (chosen.Count == 1 && currentPage == "灯光工作室")
-                Flash(keyboard.Keys.IndexOf(chosen[0]));
-            if (!transferringSelection && chosen.Count > 0 && chosen.All(k => k.Paint == chosen[0].Paint))
-                SetPaint(chosen[0].Paint, true, false);
+            // 选中只更新编辑器和描边。主色还影响动态灯效、灯条、主题和保存的方案。
+            if (currentPage == "灯光工作室")
+            {
+                RefreshEditor(true);
+                UpdateFocusRings();
+            }
             UpdateButtons();
         }
 
@@ -367,8 +370,6 @@ namespace AuroraLite
             FollowKeyboardColor(c);
             if (currentPage == OverviewPage && !visualsParked && overview != null)
                 overview.SetMain(c);
-            if (!editSecond)
-                RefreshEditor(updateBoard);
             if (apply)
             {
                 foreach (var k in keyboard.Keys.Where(k => k.Selected))
@@ -382,6 +383,9 @@ namespace AuroraLite
                 labNext = 0;
                 keyboard.RefreshLights();
             }
+
+            if (!editSecond)
+                RefreshEditor(updateBoard);
         }
 
         void ParseHex()

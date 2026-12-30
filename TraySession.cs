@@ -238,6 +238,7 @@ namespace AuroraLite
         {
             if (closing || quitting)
                 return;
+            bool firstOpen = unopenedLogin;
             if (unopenedLogin)
                 LoadAppearance();
             // 后台登录等待期间打开窗口，交给前台执行一次连接。
@@ -250,7 +251,8 @@ namespace AuroraLite
             SyncBackgroundTimer();
             Activate();
             tray.Visible = false;
-            if (takeOver)
+            if (firstOpen && !RestoreMode()) ShowBoards(!device.Connected && !busy);
+            else if (takeOver)
                 Run(ConnectOnOpen);
         }
     }

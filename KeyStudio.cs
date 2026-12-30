@@ -31,10 +31,10 @@ namespace AuroraLite
         ComboBox firstKey, secondKey, priority, travelType;
         TextBox timeField;
         TextBlock keyState, keyHint, keyExample, bindInfo;
-        Button fetchKeys, applyKeys, clearKeys, undoKeys;
+        Button fetchKeys, applyKeys, clearKeys, undoKeys, stopForKeys;
         KeyDef[] keyOptions;
         int keyMode = 6;
-        bool keyWriting;
+        bool keyWriting, awaitingLightStop;
         int advancedCap;
         static readonly int[] travelOffsets =
         {
@@ -97,7 +97,15 @@ namespace AuroraLite
             body.Children.Add(settingsBody);
             var actions = Stack();
             var buttons = new WrapPanel();
-            fetchKeys = Button("读取当前配置", () => KeyAction(ReadKeys));
+            // 实时输出和逐键查询共用设备通道，切换手感不应打断用户的灯效。
+            stopForKeys = Button("停止同步并读取", () => Run(StopAndRestore));
+            stopForKeys.ToolTip = "恢复实时输出前的灯效，再读取选中的按键。手感仍需另行确认。";
+            buttons.Children.Add(stopForKeys);
+            fetchKeys = Button("读取当前配置", () =>
+            {
+                suggestion = null;
+                KeyAction(ReadKeys);
+            });
             applyKeys = Button("应用并回读", () => KeyAction(() => ApplyKeys(false, false)), true);
             clearKeys = Button("解除绑定", () => KeyAction(() => ApplyKeys(true, false)));
             undoKeys = Button("撤销上次应用", () => KeyAction(() => ApplyKeys(false, true)));
@@ -134,7 +142,10 @@ namespace AuroraLite
             if (device.Connected)
                 ClearDeviceFields();
             keyState.Text = !device.Connected ? "离线编辑   /   连接键盘后可读取当前配置。" : live ? "请先停止实时灯光输出。" : "尚未读取   /   请先读取所选按键的配置。";
-            KeyExample();
+            if (suggestion == null)
+                KeyExample();
+            else
+                LoadProfile();
             KeyButtons();
             UpdateFocusRings();
             if (currentPage == "性能设置")
@@ -143,8 +154,14 @@ namespace AuroraLite
 
         void ClearDeviceFields()
         {
-            foreach (var value in values)
-                value.Text = "";
+            // 等待读取时清空旧读数，保留用户刚点选的手感。
+            loadingTravel = true;
+            try
+            {
+                foreach (var value in values)
+                    value.Text = "";
+            }
+            finally { loadingTravel = false; }
             foreach (var output in outputs)
                 output.SelectedIndex = 0;
             foreach (var row in stages)
@@ -163,7 +180,10 @@ namespace AuroraLite
             if (fetchKeys == null)
                 return;
             bool idle = !busy && !closing;
-            bool can = idle && device.Connected && !live && mapped >= 60;
+            bool can = idle && device.Connected && !live && !testing && mapped >= 60;
+            stopForKeys.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
+            stopForKeys.IsEnabled = idle && device.Connected && live;
+            fetchKeys.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
             settingsBody.IsEnabled = idle;
             bool edit = !device.Connected || keySnapshot != null && !live;
             foreach (var field in values)
@@ -171,7 +191,11 @@ namespace AuroraLite
             if (timeField != null)
                 timeField.IsReadOnly = !edit;
             if (travelDial != null)
+            {
                 travelDial.IsEnabled = travelType.IsEnabled = edit;
+                foreach (var option in profileButtons)
+                    option.IsEnabled = !device.Connected || mapped >= 60;
+            }
             if (priority != null)
                 priority.IsEnabled = edit;
             foreach (var output in outputs)
@@ -180,22 +204,30 @@ namespace AuroraLite
                 foreach (var flag in row)
                     flag.IsEnabled = edit;
             fetchKeys.IsEnabled = can;
-            applyKeys.IsEnabled = can && keySnapshot != null;
+            applyKeys.IsEnabled = can && keySnapshot != null && TravelWarning() == null;
             clearKeys.Visibility = keyMode == 8 ? Visibility.Collapsed : Visibility.Visible;
             clearKeys.IsEnabled = can && keySnapshot != null && keySnapshot.Any(x => x[4] != 0);
             undoKeys.IsEnabled = can && undoSource != null;
             if ((!device.Connected || live) && keySnapshot != null)
             {
-                ClearDeviceFields();
+                if (!device.Connected)
+                    ClearDeviceFields();
                 TargetChanged();
+                return;
             }
 
             if (idle && device.Connected && mapped < 60)
                 keyState.Text = "键位映射不足，按键设置已锁定。";
             else if (idle && live)
-                keyState.Text = "请先停止实时灯光输出。";
-            else if (idle && device.Connected && keyState.Text == "请先停止实时灯光输出。")
+            {
+                awaitingLightStop = true;
+                keyState.Text = "实时灯光同步中，可预览手感。停止同步后才能读取和应用。";
+            }
+            else if (idle && awaitingLightStop)
+            {
+                awaitingLightStop = false;
                 TargetChanged();
+            }
         }
 
         void KeyAction(Func<Task> f)
@@ -242,6 +274,12 @@ namespace AuroraLite
                 travelLegend = travelHelp = draftLabel = null;
             }
 
+            suggestion = null;
+            travelScope = null;
+            singleField = useCanvasKey = null;
+            deadToggle = null;
+            deadFields = null;
+            Array.Clear(profileButtons, 0, profileButtons.Length);
             ModeList(mode != 8);
             keyMode = mode;
             paramsArea.Children.Clear();
@@ -268,7 +306,7 @@ namespace AuroraLite
                 "分别指定按下和松开时的输出。",
                 "同时按住两个方向时，由键盘决定保留哪一个。先选一对按键，再选择优先方式。",
                 "两键同时按下时，更深的键优先。两键都压到底时可同时触发。",
-                "单独调整按下和抬起的触发距离。"
+                "建议值可微调，点键帽可切回单键。"
             };
             keyHint.Text = descriptions[mode] + (PairMode ? "  Ctrl + 点击选择第二键。" : "");
             bindInfo.Text = "";
@@ -276,7 +314,11 @@ namespace AuroraLite
             firstKey = KeysMenu(4);
             if (keep >= 0)
                 firstKey.SelectedIndex = keep;
+            if (mode == 8)
+                AddScope(line);
             Field(line, PairMode ? "第一键" : "目标按键", firstKey);
+            if (mode == 8)
+                singleField = (FrameworkElement)firstKey.Parent;
             if (PairMode)
             {
                 secondKey = KeysMenu(keyOptions[firstKey.SelectedIndex].Code == 7 ? 4 : 7);
@@ -332,7 +374,7 @@ namespace AuroraLite
             {
                 if (mode == 8)
                 {
-                    travelType = Dropdown(new[] { "标准触发", "快速触发 RT" }, 1, 148);
+                    travelType = Dropdown(new[] { "标准触发", "快速触发 RT" }, 0, 148);
                     Field(line, "触发模式", travelType);
                 }
 
@@ -357,16 +399,26 @@ namespace AuroraLite
                 use.Padding = new Thickness(8, 6, 8, 6);
                 use.Content = "用画布选键";
                 use.ToolTip = "从单键与灯效带入已选中的一个标准键";
+                if (mode == 8)
+                    useCanvasKey = use;
                 line.Children.Add(use);
             }
 
             if (mode != 8)
                 Add(paramsArea, line, 10);
-            firstKey.SelectionChanged += (s, e) => NewTarget();
+            firstKey.SelectionChanged += (s, e) =>
+            {
+                if (!loadingTravel)
+                {
+                    suggestion = null;
+                    NewTarget();
+                }
+            };
             if (mode == 8)
             {
+                paramsArea.Children.Add(ProfileChoices());
                 paramsArea.Children.Add(TravelEditor(line));
-                bindInfo.Text = "读取设备值后编辑。行程最高 3.400 mm，死区各为 0–1 mm。保留轴体和校准参数。";
+                bindInfo.Text = "按实读行程校验。分组时分别保留每颗键的死区和校准。";
             }
             else if (mode <= 5)
             {
@@ -417,7 +469,7 @@ namespace AuroraLite
                                     "保持",
                                     "回浅"
                                 }[j],
-                                Foreground = B(TextColor),
+                                Foreground = inkMain,
                                 VerticalAlignment = VerticalAlignment.Center,
                                 Margin = new Thickness(3, 0, 8, 2)
                             };
@@ -469,7 +521,7 @@ namespace AuroraLite
                 for (int i = 0; i < values.Count; i++)
                     values[i].IsEnabled = i >= 4 || (i == 0 ? !rt : rt);
                 RefreshTravel();
-                keyExample.Text = a + "    /    " + (rt ? "快速触发 RT" : "标准触发");
+                keyExample.Text = ScopeLabel() + "    /    " + (rt ? "快速触发 RT" : "标准触发");
             }
             else
                 keyExample.Text = a + "    /    " + KeyProtocol.Names[keyMode];
@@ -477,10 +529,10 @@ namespace AuroraLite
 
         KeyDef[] Targets()
         {
-            if (live || !device.Connected || mapped < 60)
+            if (live || testing || !device.Connected || mapped < 60)
                 throw new IOException("请先连接设备、确认键位映射并停止实时输出。");
             var a = keyOptions[firstKey.SelectedIndex];
-            var keys = PairMode ? new[]
+            var keys = GroupTravel ? TravelTargets() : PairMode ? new[]
             {
                 a,
                 keyOptions[secondKey.SelectedIndex]
@@ -490,10 +542,12 @@ namespace AuroraLite
             {
                 a
             };
-            if (keys.Length == 2 && keys[0] == keys[1])
-                throw new IOException("请选不同的两个按键。");
+            if (GroupTravel && keys.Length != (travelScope.SelectedIndex == 2 ? 26 : 4))
+                throw new IOException("分组键数不符，已停止。");
+            if (keys.Distinct().Count() != keys.Length)
+                throw new IOException("请勿重复选择同一按键。");
             foreach (var k in keys)
-                if (k.Slot < 0 || device.KeyCodes[k.Slot] != k.Code || device.KeyCodes.Count(c => c == k.Code) != 1)
+                if (k.Slot < 0 || k.Slot >= device.KeyCodes.Length || device.KeyCodes[k.Slot] != k.Code || device.KeyCodes.Count(c => c == k.Code) != 1)
                     throw new IOException(KLabel(k) + " 是改键、重复或未匹配的键位。已阻止写入。");
             return keys;
         }
@@ -503,7 +557,11 @@ namespace AuroraLite
             var keys = Targets();
             var result = new byte[keys.Length][];
             for (int i = 0; i < keys.Length; i++)
+            {
+                if (keys.Length > 2)
+                    keyState.Text = "正在核对 " + ScopeLabel() + "    " + (i + 1) + " / " + keys.Length;
                 result[i] = await device.ReadSetting(keys[i].Slot, keyMode == 8 ? 4 : 6);
+            }
             return result;
         }
 
@@ -512,9 +570,19 @@ namespace AuroraLite
             var p = data[0];
             if (keyMode == 8)
             {
-                travelType.SelectedIndex = p[4];
-                for (int i = 0; i < 6; i++)
-                    values[i].Text = (AuroraDevice.U16(p, travelOffsets[i]) / 1000m).ToString("0.000", CultureInfo.InvariantCulture);
+                loadingTravel = true;
+                try
+                {
+                    travelType.SelectedIndex = p[4];
+                    for (int i = 0; i < 6; i++)
+                    {
+                        int offset = travelOffsets[i], value = AuroraDevice.U16(p, offset);
+                        // 不把一组中的第一颗键当成整组读数。差异值保留为空，需用户明确给值。
+                        bool mixed = data.Any(x => AuroraDevice.U16(x, offset) != value || i < 4 && x[4] != p[4]);
+                        values[i].Text = mixed ? "" : Mm(value);
+                    }
+                }
+                finally { loadingTravel = false; }
             }
             else if (p[4] != 0)
             {
@@ -580,12 +648,17 @@ namespace AuroraLite
             }
 
             keySnapshot = result;
-            RefreshTravel();
+            if (mode == 8 && suggestion != null)
+                LoadProfile();
+            else
+                RefreshTravel();
             if (mode == 1 || mode == 2)
                 bindInfo.Text = advancedCap > 0 ? "设备报告键程 " + Mm(advancedCap) + " mm，触发点从浅到深设置。" : "键盘未报告键程上限，按原协议校验。";
             if (mode != 8 && result.All(p => p[4] == 0))
                 desc = "未绑定 · 可新建";
-            keyState.Text = String.Join(" + ", keys.Select(KLabel)) + "    /    已读取   ·   " + desc;
+            if (GroupTravel)
+                desc = (result.Any(p => p[4] != result[0][4]) ? "原触发模式不同，" : "") + "逐键保留死区和校准";
+            keyState.Text = (GroupTravel ? ScopeLabel() : String.Join(" + ", keys.Select(KLabel))) + "    /    已读取   ·   " + desc;
             Log(keyState.Text);
         }
 
@@ -619,11 +692,8 @@ namespace AuroraLite
             if (keyMode == 8)
             {
                 bool rt = travelType.SelectedIndex == 1;
-                mm = values.Select((v, i) => (i >= 4 || (i == 0 ? !rt : rt)) ? TravelValue(v) : 0).ToArray();
-                return new[]
-                {
-                    KeyProtocol.Travel(keySnapshot[0], rt, mm[0], mm[1], mm[2], mm[3], mm[4], mm[5])
-                };
+                mm = values.Select((v, i) => (i >= 4 ? !GroupTravel : (i == 0 ? !rt : rt)) ? TravelValue(v) : 0).ToArray();
+                return KeyProtocol.TravelDraft(keySnapshot, rt, mm, suggestion != null);
             }
 
             if (advancedCap > 0 && mm.Any(n => n > advancedCap))
@@ -662,8 +732,8 @@ namespace AuroraLite
                 return;
             }
 
-            string target = String.Join(" + ", keys.Select(KLabel));
-            string change = undo ? "撤销上次应用" : clear ? "解除高级绑定" : KeyProtocol.Names[keyMode];
+            string target = GroupTravel ? ScopeLabel() : String.Join(" + ", keys.Select(KLabel));
+            string change = undo ? "撤销上次应用" : clear ? "解除高级绑定" : keyMode == 8 ? "调整触发" : KeyProtocol.Names[keyMode];
             string summary = target + "   ·   " + change;
             if (!undo && !clear)
             {
@@ -673,12 +743,12 @@ namespace AuroraLite
                     summary += "  /  " + timeField.Text + " ms";
                 if (outputs.Count > 0)
                     summary += "\n输出    " + String.Join("  /  ", outputs.Select(o => o.SelectedItem.ToString()));
-                if (keyMode == 8)
-                    summary += "\n" + travelType.SelectedItem;
-                if (values.Count > 0)
-                    summary += "\n行程    " + String.Join("  /  ", values.Where((v, i) => keyMode != 8 || i >= 4 || (i == 0 ? travelType.SelectedIndex == 0 : travelType.SelectedIndex == 1)).Select(v => v.Text)) + " mm";
+                if (keyMode != 8 && values.Count > 0)
+                    summary += "\n行程    " + String.Join("  /  ", values.Select(v => v.Text)) + " mm";
             }
 
+            if (keyMode == 8)
+                summary += TravelSummary(keys, old, next);
             if (MessageBox.Show(this, summary + "\n\n将修改键盘当前配置，并逐键回读。请勿在写入时拔线。", "确认按键配置", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             keyWriting = true;
@@ -696,6 +766,7 @@ namespace AuroraLite
                 keySnapshot = next;
                 undoSource = undo ? null : next;
                 undoTarget = undo ? null : old;
+                suggestion = null;
                 DisplaySetting(next);
                 keyState.Text = target + "    /    " + change + "  ·  回读一致" + (undo ? "" : "，切换目标或重新读取前可撤销。");
                 Log(keyState.Text);

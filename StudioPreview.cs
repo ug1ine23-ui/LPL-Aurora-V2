@@ -19,6 +19,7 @@ namespace AuroraLite
         readonly double[] depression = new double[67];
         int lastModelHash;
         double pulseUntil;
+        // 只响应实体按键，鼠标选键不触发白光或按压反馈。
         void Flash(int i)
         {
             pulseUntil = keyFlash[i] = clock.Elapsed.TotalSeconds + .23;
@@ -173,6 +174,7 @@ namespace AuroraLite
             });
             foreach (var b in new[]
             {
+                FinishButton(),
                 reset,
                 miniToggle
             })
@@ -235,6 +237,8 @@ namespace AuroraLite
             EnsureModel();
             bool lab = currentPage == Lab;
             bool tour = currentPage == GuidePage;
+            model.OrbitStage = lab;
+            model.SetFinish(overview.CapStyle);
             var host = lab ? stage3D : tour ? tourStage : miniStage;
             if (model.Parent != host)
             {
@@ -245,7 +249,7 @@ namespace AuroraLite
             }
 
             miniPanel.Visibility = lab || tour ? Visibility.Collapsed : Visibility.Visible;
-            miniLabel.Text = currentPage == ArtMode ? "点键帽调色  /  拖动旋转" : currentPage == "性能设置" ? "点键帽选择按键" : currentPage == CheckPage ? "按键反馈" : currentPage == "灯光工作室" ? "点选按键" : "拖动旋转";
+            miniLabel.Text = currentPage == ArtMode ? "点选键帽，再选颜色" : currentPage == "性能设置" ? "点键帽选择按键" : currentPage == CheckPage ? "按键反馈" : currentPage == "灯光工作室" ? "点选按键" : "拖动旋转";
             if (tour)
                 ChooseTour(chapter);
             else
@@ -297,7 +301,7 @@ namespace AuroraLite
             hash = ColorMath.MixFrame(hash, rear);
             if (modelDirty || hash != lastModelHash)
             {
-                model.ShowFrame(keys, front, rear, check || currentPage == GuidePage && chapter == 5 ? .58 : currentPage == GuidePage ? .23 : .105);
+                model.ShowFrame(keys, front, rear, check || currentPage == GuidePage && chapter == 5 ? .58 : currentPage == GuidePage ? .23 : 0);
                 lastModelHash = hash;
                 modelDirty = false;
             }
