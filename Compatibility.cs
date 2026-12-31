@@ -17,20 +17,24 @@ namespace AuroraLite
         bool verified;
         internal int VerifiedLamps;
 
-        static bool ProfileSaved()
+        static bool ProfileSaved() { return SavedAt(ProfilePath); }
+
+        static bool SavedAt(string path)
         {
-            try { return File.Exists(ProfilePath) && File.ReadAllText(ProfilePath) == Profile; }
+            try { return File.Exists(path) && File.ReadAllText(path) == Profile; }
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }
         }
 
-        internal void RememberProfile()
+        internal void RememberProfile() { RememberAt(ProfilePath); }
+
+        void RememberAt(string path)
         {
-            if (!IsCandidate || !Connected || ProfileSaved()) return;
+            if (!IsCandidate || !Connected || SavedAt(path)) return;
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(ProfilePath));
-                File.WriteAllText(ProfilePath, Profile);
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllText(path, Profile);
                 Note("已在本机记住 1A11，下次连接自动复核。");
             }
             catch (IOException) { Note("本次已连接，下次需要重新检查。"); }
@@ -47,10 +51,10 @@ namespace AuroraLite
         {
             if (OriginalLighting[0] > 1 || OriginalLighting[2] > 100 || OriginalLighting[3] > 100)
                 throw Incompatible("主灯区数据不匹配");
-            ConnectionStage = "核对三个灯区";
+            ConnectionStage = "读取灯区规格";
             await ReadAreas();
-            if (Areas.Count != 3 || !AreaMatches(0,20,6,15) || !AreaMatches(1,6,1,12) || !AreaMatches(2,11,4,98))
-                throw Incompatible("灯区规格不匹配");
+            if (!SupportedAreas())
+                throw Incompatible("灯区规格不匹配，已禁用写入");
             ConnectionStage = "核对空格灯位";
             VerifiedLamps = await ReadSpaceLamps();
             if (VerifiedLamps != 5) throw Incompatible("空格灯位不匹配");
@@ -67,10 +71,55 @@ namespace AuroraLite
             if (lamps.Count != 5) throw Incompatible("空格灯位映射不匹配");
         }
 
-        bool AreaMatches(int id, int count, int rows, int cols)
+        // 诊断与可写的 Areas 分离。断开后仍可复制，下次连接前清空。
+        string AreaSummary = "";
+        void ResetCheck()
         {
-            var a = Areas[id];
-            return a.Index == id && a.Count == count && a.Rows == rows && a.Cols == cols;
+            verified = false;
+            VerifiedLamps = 0;
+            AreaSummary = "";
+            Areas.Clear();
+        }
+
+        static string DescribeAreas(byte[] r)
+        {
+            if (r == null || r.Length < 4 || r[0] != 2 || r[1] != 8 || r[2] != 0)
+                return "\r\n灯区  未获得有效描述";
+            int n = r[3];
+            string text = "\r\n灯区数量  " + n;
+            if (n > 6 || r.Length < 4 + n * 4)
+                return text + "（描述异常）";
+            for (int i = 0; i < n; ++i)
+            {
+                int p = 4 + i * 4;
+                text += "\r\nID " + r[p] + " · 模式数 " + r[p+1] +
+                    " · 行 " + r[p+2] + " · 列 " + r[p+3];
+            }
+            return text;
+        }
+
+        // 仅接受已知形状和编号集合。装饰区按尺寸唯一匹配，帧使用实报 ID。
+        // 不合成固件模式，基础亮度/速度编辑保留当前模式。只接受已知范围内的模式数。
+        bool SupportedAreas()
+        {
+            if (Areas.Count != 3 || Areas[0].Index != 0 || Areas[1].Index != 1 || Areas[2].Index != 2)
+                return false;
+            var main = Areas[0];
+            return main.Rows == 6 && main.Cols == 15 && main.Count > 0 && main.Count <= 20 &&
+                (main.Count == 20 || OriginalLighting[1] < main.Count) &&
+                Areas.Any(a => a.Index != 0 && a.Rows == 1 && a.Cols == StripZones.RearCols &&
+                    a.Count > 0 && a.Count <= 6) &&
+                Areas.Any(a => a.Index != 0 && a.Rows == StripZones.FrontRows && a.Cols == StripZones.FrontCols &&
+                    a.Count > 0 && a.Count <= 11);
+        }
+
+        static bool HandshakeRead(byte[] b)
+        {
+            if (b.Length == 2) return b[0] == 1 && (b[1] == 1 || b[1] == 2);
+            if (b.Length == 3) return (b[0] == 2 && (b[1] == 8 || b[1] == 11) && b[2] == 0) ||
+                (b[0] == 3 && b[1] == 5 && b[2] < Rows);
+            return b.Length == 4 && b[1] == 1 && b[2] == 0 &&
+                ((b[0] == 5 && b[3] == 0) || (b[0] == 3 && b[3] < Rows));
         }
     }
 }

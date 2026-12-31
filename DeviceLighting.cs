@@ -57,7 +57,7 @@ namespace AuroraLite
             var identify = Button("识别键盘", ShowIdentity);
             DockPanel.SetDock(identify, Dock.Right);
             summary.Children.Add(identify);
-            connectionHint = Sub("连接失败时可复制诊断。只包含设备识别信息和错误代码，不含按键记录。");
+            connectionHint = Sub("连接失败时可复制诊断。包含识别结果和灯区规格，不含序列号、报文或按键记录。");
             connectionHint.Margin = new Thickness(0, 0, 15, 6);
             summary.Children.Add(connectionHint);
             Add(body, summary, 9);

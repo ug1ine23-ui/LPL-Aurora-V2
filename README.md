@@ -1,12 +1,18 @@
-# MANTELLO 1.0.10 测试版
+# MANTELLO 1.0.11 测试版
 
-Windows x64 第三方键盘驱动，适配 IPI 极光 65 V2（AURORA65-V2）。从本机 MANTELLO 1.0.9 源码更新，使用 C#、WPF 和 .NET Framework 4.8。先看[使用说明](使用说明.txt)、[维护指南](维护指南.md)和[验证记录](验证记录.txt)。
+Windows x64 第三方键盘驱动，适配 IPI 极光 65 V2（AURORA65-V2）。从本机 MANTELLO 1.0.10 源码更新，使用 C#、WPF 和 .NET Framework 4.8。先看[使用说明](使用说明.txt)、[维护指南](维护指南.md)和[验证记录](验证记录.txt)。
 
-**[下载 MANTELLO 1.0.10 Windows x64](https://github.com/ug1ine23-ui/LPL-Aurora-V2/raw/refs/heads/main/MANTELLO-Windows-x64-1.0.10.zip)** · [源码包](https://github.com/ug1ine23-ui/LPL-Aurora-V2/archive/refs/heads/main.zip) · [旧版 1.0.2](https://github.com/ug1ine23-ui/LPL-Aurora-V2/raw/refs/heads/main/MANTELLO-Windows-x64-1.0.2.zip)
+**[下载 MANTELLO 1.0.11 Windows x64](https://github.com/ug1ine23-ui/LPL-Aurora-V2/raw/refs/heads/main/MANTELLO-Windows-x64-1.0.11.zip)** · [源码包](https://github.com/ug1ine23-ui/LPL-Aurora-V2/raw/refs/heads/main/MANTELLO-1.0.11-Source.zip) · [旧版 1.0.10](https://github.com/ug1ine23-ui/LPL-Aurora-V2/raw/refs/heads/main/MANTELLO-Windows-x64-1.0.10.zip)
 
 解压后打开唯一的 MANTELLO.exe。测试版未签名。**1A11 仅通过模拟通信测试，尚未在银白实机验证。** 初次测试请先退出旧版，不开启自动同步。
 
-[手机长图](docs/MANTELLO-1.0.10-Mobile.jpg) · [浅色](docs/day.png) · [深色](docs/night.png) · [兼容检查](docs/compatibility.png) · [独立只读检查](testing/usb-1.0.8/)
+### 银翼 1A11 测试反馈
+
+只接一把键盘，点击「检查兼容性」。如未通过，请在重试或拔插前点「复制诊断」，把文字发给开发者。收到有效灯区描述后，诊断会列出数量、编号、模式数及行列，不含序列号或原始报文。未知布局禁止写入。
+
+1.0.11 保留墨霜握手，按已知尺寸匹配银翼装饰灯区的实际编号，允许已验证范围内的模式数变化。已做离线握手、异常报文、重连、持久记录和界面回归。银翼实机兼容性待验证。
+
+[下载校验值](SHA256-1.0.11.txt) · [手机长图](docs/MANTELLO-1.0.10-Mobile.jpg) · [浅色](docs/day.png) · [深色](docs/night.png) · [兼容检查](docs/compatibility.png) · [独立只读检查](testing/usb-1.0.8/)
 
 ![选择键盘](docs/start.png)
 
@@ -30,7 +36,7 @@ Windows x64 第三方键盘驱动，适配 IPI 极光 65 V2（AURORA65-V2）。�
 这版适配 IPI 极光 65 V2。Windows 能用某把键盘打字，并不能证明它有本软件所需的灯光控制接口。请先核对底标型号。
 
 1. 从系统托盘退出旧版 MANTELLO，关闭厂商网页驱动及其他键盘控制程序。用数据线将键盘直接接到电脑。
-2. 将运行包解压到单独文件夹，双击 MANTELLO.exe。确认窗口标题为 1.0.10。两版共用本地配置，测试时无需开启自启或同步。
+2. 将运行包解压到单独文件夹，双击 MANTELLO.exe。确认窗口标题为 1.0.11。两版共用本地配置，测试时无需开启自启或同步。
 3. 若仍然失败，点弹窗或「设备与连接」里的「复制诊断」，附上键盘型号、连接方式和官方驱动能否识别即可。请勿附上序列号和完整通信记录。软件不会自动上传诊断。
 
 | 结果 | 提示 |

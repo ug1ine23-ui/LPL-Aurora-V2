@@ -84,7 +84,7 @@ namespace AuroraLite
         {
             if (Connected)
                 return;
-            verified = false;
+            ResetCheck();
             Protocol = Firmware = "—";
             InterfacePath = null;
             OriginalLighting = null;
@@ -96,6 +96,7 @@ namespace AuroraLite
         // 传输与握手分开，测试可用内存流验证不兼容设备在身份校验后立即停止。
         async Task Handshake(Stream opened)
         {
+            ResetCheck();
             stream = opened;
             try
             {
@@ -153,7 +154,13 @@ namespace AuroraLite
         {
             Areas.Clear();
             var reply = await Query(new byte[] { 2, 8, 0 }, 4);
-            Areas.AddRange(ParseAreas(reply).OrderBy(a => a.Index));
+            if (IsCandidate) AreaSummary = DescribeAreas(reply);
+            try { Areas.AddRange(ParseAreas(reply).OrderBy(a => a.Index)); }
+            catch (IOException)
+            {
+                if (IsCandidate) throw Incompatible("灯区描述异常，已禁用写入");
+                throw;
+            }
             Note("识别灯光区域：" + String.Join(" / ", Areas.Select(a => a.Index + ":" + a.Cols + "×" + a.Rows)));
         }
 
@@ -202,7 +209,7 @@ namespace AuroraLite
 
         public static string DescribeLighting(byte area, byte[] v)
         {
-            return "灯区 " + area + " · 开关 " + v[0] + " · 模式 " + v[1] + " · 亮度 " + v[2] + "% · 速度 " + v[3] + " · 方向 " + v[4] + " · 色号 " + v[5] + " · RAW " + BitConverter.ToString(v);
+            return "灯区 " + area + " · 开关 " + v[0] + " · 模式 " + v[1] + " · 亮度 " + v[2] + "% · 速度 " + v[3] + " · 方向 " + v[4] + " · 色号 " + v[5];
         }
 
         public async Task<bool> WriteLighting(byte area, byte[] values)
@@ -308,6 +315,9 @@ namespace AuroraLite
             var owner = stream;
             if (owner == null)
                 throw new IOException("设备未连接。");
+            // 未通过复核时只允许握手本身的查询，保护帧、设置和按键写入。
+            if (IsCandidate && !verified && !HandshakeRead(body))
+                throw Incompatible("兼容检查未完成，已禁用写入");
             if (body.Length > 64)
                 throw new ArgumentException();
             if (report == null)

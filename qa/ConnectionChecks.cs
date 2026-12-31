@@ -44,9 +44,23 @@ partial class Walkthrough
             Check(count==65 && b[0]==0,"packet");
             Sends++;
             if(Sends==1) reply=new byte[]{1,1,1,(byte)(Fault=="protocol"?4:3),0,0};
-            else if(Sends==2) reply=new byte[]{1,2,0,0,0,26,0,(byte)(Fault=="id"?20:17),0,0,6,0};
+            else if(Sends==2) reply=new byte[]{1,2,0,0,0,26,0,(byte)(Fault=="id"?20:17),0,2,0,0};
             else if(Sends==3) reply=new byte[]{5,1,0,0,1,14,100,50,0,1};
-            else if(Sends==4) reply=new byte[]{2,8,0,3,0,20,6,15,1,6,1,12,2,11,4,(byte)(Fault=="areas"?97:98)};
+            else if(Sends==4)
+            {
+                reply=new byte[]{2,8,0,3,0,20,6,15,1,6,1,12,2,11,4,(byte)(Fault=="areas"?97:98)};
+                if(Fault=="swapped") reply=new byte[]{2,8,0,3,1,10,4,98,0,18,6,15,2,5,1,12};
+                if(Fault=="duplicate") reply[12]=1;
+                if(Fault=="unknown") reply[12]=4;
+                if(Fault=="missing") reply[3]=2;
+                if(Fault=="empty") reply[3]=0;
+                if(Fault=="overflow") reply[3]=255;
+                if(Fault=="invalid") reply[10]=0;
+                if(Fault=="zero") reply[9]=0;
+                if(Fault=="mode") reply[5]=14;
+                if(Fault=="extra") reply[13]=12;
+                if(Fault=="reshape") { reply[14]=8; reply[15]=49; }
+            }
             else if(Sends==5) reply=new byte[]{2,11,0,(byte)(Fault=="space"?1:2)};
             else
             {
@@ -62,12 +76,43 @@ partial class Walkthrough
         public override Task<int> ReadAsync(byte[] b,int start,int count,CancellationToken token)
         {
             Array.Copy(reply,0,b,1,reply.Length);
-            return Task.FromResult(Fault=="short"?7:65);
+            b[64]=241;
+            return Task.FromResult(Fault=="short" || (Fault=="truncated" && Sends==4)?7:65);
         }
     }
 
     static void CandidateChecks(Type device)
     {
+        // 复用同一连接对象，持久记录只写入本次测试的隔离目录。
+        var unit=Activator.CreateInstance(device,true);
+        device.GetField("ProductId",M).SetValue(unit,(ushort)0x1A11);
+        string path=Path.Combine(dir,"qa-profile.txt");
+        File.WriteAllText(path,"bad");
+        Check(!(bool)StaticCall(device,"SavedAt",path),"corrupt marker");
+        foreach(string fault in new[]{"areas","swapped","duplicate","unknown","empty","missing","overflow","invalid","zero","mode","extra","reshape","truncated","protocol","ok"})
+        {
+            bool pass=fault=="ok" || fault=="swapped";
+            var input=new CandidateReports(fault);
+            Exception error=null;
+            try { ((Task)Run(unit,"Handshake",input)).GetAwaiter().GetResult(); }
+            catch(IOException ex) { error=ex; }
+            Check((error==null)==pass && (bool)Get(unit,"Connected")==pass,"admission "+fault);
+            Check(input.Sends==(pass?17:fault=="protocol"?1:4),"read-only boundary "+fault);
+            var areas=(System.Collections.IList)Get(unit,"Areas");
+            if(fault=="swapped") Check((int)Get(areas[1],"Cols")==98 && (byte)Get(areas[2],"Count")==5,"actual mapping");
+            Run(unit,"RememberAt",path);
+            if(fault=="areas") Check(File.ReadAllText(path)=="bad","reject saved profile");
+            else Check((bool)StaticCall(device,"SavedAt",path),"valid marker lost");
+            areas.Clear();
+            var summary=(string)Run(unit,"ConnectionSummary",error);
+            if(fault=="areas") Check(summary.Contains("灯区数量  3") && summary.Contains("ID 2 · 模式数 11 · 行 4 · 列 97"),"rejected diagnostics");
+            if(fault=="swapped") Check(summary.Contains("ID 1 · 模式数 10 · 行 4 · 列 98"),"accepted diagnostics");
+            if(fault=="protocol" || fault=="truncated") Check(!summary.Contains("灯区数量"),"stale data");
+            Check(!summary.Contains("241") && !summary.Contains("RAW") && !summary.Contains("DO-NOT-SHARE"),"privacy");
+            ((IDisposable)unit).Dispose();
+        }
+        foreach(var command in new[]{ new byte[]{5,2,0,0}, new byte[]{5,5,1,0}, new byte[]{3,2,0,0} })
+            Check(!(bool)StaticCall(device,"HandshakeRead",(object)command),"write allowed before validation");
         string[] faults={"protocol","short","id","areas","space","keys","ok"};
         int[] sends={1,1,2,4,5,17,17};
         for(int i=0;i<faults.Length;i++)
@@ -195,6 +240,20 @@ partial class Walkthrough
         Nav("3D 试灯台");
         Draw();
         var d = Field("device");
+        device.GetField("ProductId",M).SetValue(d,(ushort)0x1A11);
+        device.GetField("Detection",M).SetValue(d,"1CA6:1A11 · 候选接口 1");
+        device.GetProperty("InterfacePath",M).SetValue(d,@"HID\DO-NOT-SHARE",null);
+        try { ((Task)Run(d,"Handshake",new CandidateReports("areas"))).GetAwaiter().GetResult(); throw new Exception("unsafe"); }
+        catch(IOException e) { Call("ShowConnectionNotice",e,false); }
+        ((System.Collections.IList)Get(d,"Areas")).Clear();
+        string rejected=(string)Call("ConnectionText");
+        Check(rejected.Contains("PROFILE") && rejected.Contains("ID 2 · 模式数 11 · 行 4 · 列 97") &&
+              !rejected.Contains("DO-NOT-SHARE") && !rejected.Contains("RAW"),"rejected UI diagnosis");
+        Check(!(bool)Get(Field("liveBtn"),"IsEnabled") && !(bool)Get(Field("baseBtn"),"IsEnabled"),"unsafe UI");
+        File.WriteAllText(Path.Combine(dir,"simulated-silver.txt"),rejected);
+        Call("ClearConnectionNotice");
+        Run(d,"ResetCheck");
+        device.GetField("ProductId",M).SetValue(d,(ushort)0x1A14);
         device.GetField("Detection",M).SetValue(d,"1CA6:1A14 · 候选接口 1");
         device.GetField("ConnectionStage",M).SetValue(d,"读取控制接口规格");
         device.GetProperty("InterfacePath",M).SetValue(d,@"HID\DO-NOT-SHARE",null);
