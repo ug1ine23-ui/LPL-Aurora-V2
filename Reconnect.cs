@@ -81,19 +81,19 @@ namespace AuroraLite
             body.Children.Add(noticeCode);
             var row = new WrapPanel();
             retryConnection = Button("重新连接", () => {
-                if (lastIssue != null && lastIssue.Code == "CHECK") CheckAndConnect("1CA6:1A11");
+                if (lastIssue != null && (lastIssue.Code == "CHECK" || lastIssue.Code == "BIND")) ShowIdentity();
                 else Run(ConnectFromWindow);
             }, true);
             var later = Button("稍后再说", DismissNotice);
             row.Children.Add(retryConnection);
             row.Children.Add(DiagnosisButton());
-            row.Children.Add(Button("识别键盘", ShowIdentity));
+            row.Children.Add(Button("识别我的键盘并绑定", ShowIdentity));
             row.Children.Add(later);
             body.Children.Add(row);
             reconnectNotice = Card(body);
             reconnectNotice.Background = paper;
             reconnectNotice.BorderBrush = B(AccentColor);
-            reconnectNotice.Width = 460;
+            reconnectNotice.Width = 540;
             reconnectNotice.Padding = T(20);
             reconnectNotice.Margin = new Thickness(0, 86, 24, 0);
             reconnectNotice.HorizontalAlignment = HorizontalAlignment.Right;
@@ -107,7 +107,7 @@ namespace AuroraLite
         Button DiagnosisButton()
         {
             var b = Button("复制诊断", CopyDiagnosis);
-            b.ToolTip = "仅包含软件版本、设备识别结果、协议、固件和错误代码，不含序列号或按键记录。";
+            b.ToolTip = "包含识别结果、控制接口、协议、固件、灯区和错误代码，不含序列号或按键记录。";
             return b;
         }
 
@@ -118,7 +118,7 @@ namespace AuroraLite
             bool first = !lostConnection;
             lostConnection = true;
             lastIssue = issue;
-            retryConnection.Content = issue.Code == "CHECK" ? "检查兼容性" : "重新连接";
+            retryConnection.Content = (issue.Code == "CHECK" || issue.Code == "BIND") ? "选择设备" : "重新连接";
             string code = issue.DisplayCode;
             noticeTitle.Text = issue.Title;
             noticeText.Text = issue.Advice + (retrying ? " 程序将在后台重试。" :
@@ -175,9 +175,16 @@ namespace AuroraLite
             rateStatus.Text = "未连接键盘";
             Log("键盘连接中断：" + reason);
             StopWaiting();
+            if (device.Bound)
+            {
+                // 自动复核连接，但不自动重放断线前的写入。
+                resumeLights = resumeMusic = false;
+                resumeArea = null;
+                waitingForUsb = usbEvents;
+            }
             device.ConnectionStage = "运行中断开";
             var issue = new ConnectionIssue("LOST", "键盘已断开",
-                "请重新插好极光 65 V2，再点击「重新连接」。" + (resumeLights ? "重连后将继续同步原灯效。" : ""));
+                (waitingForUsb ? "插回已绑定的键盘后自动复核，请手动开启灯效。" : "请重新插好极光 65 V2，再点击「重新连接」。") + (resumeLights ? "重连后将继续同步原灯效。" : ""));
             ShowConnectionNotice(issue, LoginPending);
             UpdateButtons();
             if (LoginPending)
@@ -329,7 +336,7 @@ namespace AuroraLite
             try
             {
                 // 扫描过程中如果又有接口到达，留给最后一批一起判断，避免丢掉控制接口。
-                var scan = await Task.Run(() => AuroraDevice.ScanHid());
+                var scan = await Task.Run(() => AuroraDevice.ScanHid(device.BoundProduct));
                 if (seq != arrivalSequence)
                     return;
                 bool match = MatchesArrival(scan, arrivals.ToArray());

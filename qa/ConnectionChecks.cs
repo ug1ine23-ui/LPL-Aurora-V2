@@ -44,7 +44,7 @@ partial class Walkthrough
             Check(count==65 && b[0]==0,"packet");
             Sends++;
             if(Sends==1) reply=new byte[]{1,1,1,(byte)(Fault=="protocol"?4:3),0,0};
-            else if(Sends==2) reply=new byte[]{1,2,0,0,0,26,0,(byte)(Fault=="id"?20:17),0,2,0,0};
+            else if(Sends==2) reply=new byte[]{1,2,0,0,0,26,0,(byte)(Fault=="id" || Fault=="black"?20:17),0,2,0,0};
             else if(Sends==3) reply=new byte[]{5,1,0,0,1,14,100,50,0,1};
             else if(Sends==4)
             {
@@ -86,9 +86,6 @@ partial class Walkthrough
         // 复用同一连接对象，持久记录只写入本次测试的隔离目录。
         var unit=Activator.CreateInstance(device,true);
         device.GetField("ProductId",M).SetValue(unit,(ushort)0x1A11);
-        string path=Path.Combine(dir,"qa-profile.txt");
-        File.WriteAllText(path,"bad");
-        Check(!(bool)StaticCall(device,"SavedAt",path),"corrupt marker");
         foreach(string fault in new[]{"areas","swapped","duplicate","unknown","empty","missing","overflow","invalid","zero","mode","extra","reshape","truncated","protocol","ok"})
         {
             bool pass=fault=="ok" || fault=="swapped";
@@ -100,9 +97,6 @@ partial class Walkthrough
             Check(input.Sends==(pass?17:fault=="protocol"?1:4),"read-only boundary "+fault);
             var areas=(System.Collections.IList)Get(unit,"Areas");
             if(fault=="swapped") Check((int)Get(areas[1],"Cols")==98 && (byte)Get(areas[2],"Count")==5,"actual mapping");
-            Run(unit,"RememberAt",path);
-            if(fault=="areas") Check(File.ReadAllText(path)=="bad","reject saved profile");
-            else Check((bool)StaticCall(device,"SavedAt",path),"valid marker lost");
             areas.Clear();
             var summary=(string)Run(unit,"ConnectionSummary",error);
             if(fault=="areas") Check(summary.Contains("灯区数量  3") && summary.Contains("ID 2 · 模式数 11 · 行 4 · 列 97"),"rejected diagnostics");
@@ -177,12 +171,69 @@ partial class Walkthrough
         }
     }
 
+    static void BindingChecks(Type device)
+    {
+        string path=Path.Combine(dir,"test-binding.txt");
+        var d=Field("device");
+        string old=(string)Get(d,"BindingPath");
+        Action<object,string,object> put=(o,k,v)=>device.GetField(k,M).SetValue(o,v);
+        put(d,"BindingPath",path);
+        Check((ushort)Run(d,"SelectProduct")==0,"first run");
+        foreach(string variant in new[]{"swapped","black"})
+        {
+            ushort pid=(ushort)(variant=="black"?0x1A14:0x1A11);
+            put(d,"ProductId",pid);
+            put(d,"RequestedProduct",pid);
+            Check((ushort)Run(d,"SelectProduct")==pid,"explicit selection");
+            put(d,"ControlSummary","FFB0:0001 · IN/OUT/Feature 65/65/0 · REV 0100");
+            var sim=new CandidateReports(variant);
+            ((Task)Run(d,"Handshake",sim)).GetAwaiter().GetResult();
+            Set("spaceLampReport",Get(d,"VerifiedLamps"));
+            Call("LoadVerifiedControls");
+            Call("UpdateButtons");
+            Check((bool)Get(d,"Bound") && (int)Field("mapped")==67 && ((Button)Field("liveBtn")).IsEnabled &&
+                ((ComboBox)Field("matrixAreas")).Items.Count==2 && sim.Sends==17,"controls not loaded");
+            put(d,"RequestedProduct",(ushort)0);
+            Set("usbEvents",true);
+            Call("ConnectionLost","QA");
+            Check((bool)Call("CanDetectUsb") && !((Button)Field("liveBtn")).IsEnabled,"unplug");
+            Check((ushort)Run(d,"SelectProduct")==pid,"replug target");
+            ((Task)Run(d,"Handshake",new CandidateReports(variant))).GetAwaiter().GetResult();
+            Check((bool)Get(d,"Connected"),"replug handshake");
+            ((IDisposable)d).Dispose();
+            Set("usbEvents",false);
+            Call("ClearConnectionNotice");
+            var fresh=Activator.CreateInstance(device,true);
+            put(fresh,"BindingPath",path);
+            Check((ushort)Run(fresh,"SelectProduct")==pid,"restart binding");
+            put(fresh,"ProductId",pid);
+            put(fresh,"ControlSummary",Get(d,"ControlSummary"));
+            ((Task)Run(fresh,"Handshake",new CandidateReports(variant))).GetAwaiter().GetResult();
+            ((IDisposable)fresh).Dispose();
+            if(variant=="swapped")
+            {
+                try { ((Task)Run(fresh,"Handshake",new CandidateReports("ok"))).GetAwaiter().GetResult(); throw new Exception("changed layout admitted"); }
+                catch(IOException) { Check(!(bool)Get(fresh,"Connected"),"changed layout"); }
+            }
+            Run(d,"SaveBinding",false);
+            try { Run(fresh,"SelectProduct"); throw new Exception("unbind ignored"); }
+            catch(TargetInvocationException ex) { Check((string)Get(ex.InnerException,"Code")=="BIND","unbind"); }
+        }
+        put(d,"BindingPath",old);
+        var filter=Activator.CreateInstance(device.GetNestedType("Scan",BindingFlags.NonPublic),true);
+        filter.GetType().GetField("Filter",M).SetValue(filter,(ushort)0x1A11);
+        string control="HID_DEVICE_UP:FFB0_U:0001";
+        Check(!(bool)Run(filter,"Match",(object)new[]{@"HID\VID_1CA6&PID_1A14",control}) &&
+            (bool)Run(filter,"Match",(object)new[]{@"HID\VID_1CA6&PID_1A11",control}),"PID filtering");
+    }
+
     static void Connections()
     {
         Type device = Field("device").GetType(), issue = app.GetType("AuroraLite.ConnectionIssue", true);
         Type scanType = device.GetNestedType("Scan", BindingFlags.NonPublic);
         HandshakeCheck(device, issue);
         CandidateChecks(device);
+        BindingChecks(device);
         Func<object> newScan = () => Activator.CreateInstance(scanType, true);
         string prefix = @"HID\VID_1CA6&PID_1A14", control = "HID_DEVICE_UP:FFB0_U:0001";
         foreach (var suffix in new[] { "&MI_02", "&MI_03&Col01", "", "&REV_0100&MI_05" })
@@ -270,7 +321,7 @@ partial class Walkthrough
         Call("DismissNotice");
         Nav("设备与日志");
         Pic("connection");
-        Check(Walk<Button>(Page).Any(b => b.Content as string == "识别键盘"), "identity shortcut");
+        Check(Walk<Button>(Page).Any(b => b.Content as string == "识别我的键盘并绑定"), "identity shortcut");
         Call("Log", @"C:\DO-NOT-SHARE");
         Check(text == (string)Call("ConnectionText"), "communication log copied");
         Check(((string)Get(blocked, "DisplayCode")).Contains("Windows 5"), "missing system error");

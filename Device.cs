@@ -62,7 +62,7 @@ namespace AuroraLite
         {
             get
             {
-                return stream != null && (!IsCandidate || verified);
+                return stream != null && (!StrictProfile || verified);
             }
         }
 
@@ -103,16 +103,16 @@ namespace AuroraLite
                 ConnectionStage = "读取协议";
                 var protocol = await Query(new byte[] { 1, 1 }, 6);
                 Protocol = String.Join(".", protocol.Skip(2).Take(4));
-                if (IsCandidate && Protocol != "1.3.0.0")
+                if (StrictProfile && Protocol != "1.3.0.0")
                     throw Incompatible("协议 " + Protocol + " 未适配");
                 ConnectionStage = "核对设备标识";
                 var info = await Query(new byte[] { 1, 2 }, 12);
-                if (!MatchesIdentity(info) || (IsCandidate && info.Skip(8).Take(4).All(x => x == 0 || x == 255)))
+                if (!MatchesIdentity(info) || (StrictProfile && info.Skip(8).Take(4).All(x => x == 0 || x == 255)))
                     throw new ConnectionIssue("IDENTITY", "设备标识不匹配", "键盘返回的标识与极光 65 V2 不符。请反馈型号及固件版本，已停止后续读写。");
                 Firmware = String.Join(".", info.Skip(8).Take(4));
                 ConnectionStage = "读取主键区灯光";
                 OriginalLighting = await ReadLighting(0);
-                if (IsCandidate) await VerifyProfile();
+                if (StrictProfile) { await VerifyProfile(); CheckBinding(); }
                 verified = true;
                 ConnectionStage = "基础握手通过";
                 Note("设备已连接，读取协议及灯光成功。");
@@ -154,11 +154,11 @@ namespace AuroraLite
         {
             Areas.Clear();
             var reply = await Query(new byte[] { 2, 8, 0 }, 4);
-            if (IsCandidate) AreaSummary = DescribeAreas(reply);
+            if (StrictProfile) AreaSummary = DescribeAreas(reply);
             try { Areas.AddRange(ParseAreas(reply).OrderBy(a => a.Index)); }
             catch (IOException)
             {
-                if (IsCandidate) throw Incompatible("灯区描述异常，已禁用写入");
+                if (StrictProfile) throw Incompatible("灯区描述异常，已禁用写入");
                 throw;
             }
             Note("识别灯光区域：" + String.Join(" / ", Areas.Select(a => a.Index + ":" + a.Cols + "×" + a.Rows)));
@@ -316,7 +316,7 @@ namespace AuroraLite
             if (owner == null)
                 throw new IOException("设备未连接。");
             // 未通过复核时只允许握手本身的查询，保护帧、设置和按键写入。
-            if (IsCandidate && !verified && !HandshakeRead(body))
+            if (StrictProfile && !verified && !HandshakeRead(body))
                 throw Incompatible("兼容检查未完成，已禁用写入");
             if (body.Length > 64)
                 throw new ArgumentException();
@@ -347,7 +347,7 @@ namespace AuroraLite
             }
 
             int n = await task;
-            if (n < 2 || b[0] != 0 || (IsCandidate && n != 65))
+            if (n < 2 || b[0] != 0 || (StrictProfile && n != 65))
                 throw new ConnectionIssue("REPORT", "键盘报文格式不同", "请核对型号与固件版本，复制诊断后反馈。");
             return b.Skip(1).Take(n - 1).ToArray();
         }

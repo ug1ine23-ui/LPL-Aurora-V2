@@ -70,6 +70,15 @@ partial class Walkthrough
         var candidate = parse(@"USB\VID_1CA6&PID_1A11&REV_0100","unknown");
         board.GetField("HasKeys",M).SetValue(candidate,true);
         board.GetField("HasControl",M).SetValue(candidate,true);
+        list.Clear(); list.Add(candidate); list.Add(same);
+        Run(ui,"Present",list,false);
+        var devices=(ComboBox)Get(ui,"devices");
+        Check(devices.Items.Count==2 && devices.SelectedIndex==-1 && !((Button)Get(ui,"inspect")).IsEnabled,"implicit choice");
+        Check(board.GetProperty("Heading")!=null,"visible device labels");
+        devices.SelectedIndex=1;
+        Check((string)Get(Get(ui,"board"),"Id")=="1CA6:1A14","mixed selection");
+        devices.SelectedIndex=0;
+        Check(((Button)Get(ui,"inspect")).IsEnabled && (string)Get(Get(ui,"board"),"Id")=="1CA6:1A11","silver selection");
         list.Clear(); list.Add(candidate);
         Run(ui,"Present",list,false);
         Click(buttons[3]);

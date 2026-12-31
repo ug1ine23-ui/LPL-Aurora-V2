@@ -86,7 +86,7 @@ namespace AuroraLite
                 status += " · Windows " + issue.WindowsError;
             return "MANTELLO " + Brand.Version + " · 适配 IPI 极光 65 V2" +
                    "\r\n结果  " + status + "\r\n步骤  " + ConnectionStage +
-                   "\r\n识别  " + Detection + "\r\n协议  " + Protocol + "    固件  " + Firmware + AreaSummary;
+                   "\r\n识别  " + Detection + "\r\n协议  " + Protocol + "    固件  " + Firmware + "\r\n接口  " + ControlSummary + AreaSummary;
         }
     }
 }

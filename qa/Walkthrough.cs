@@ -922,6 +922,7 @@ partial class Walkthrough
         Call("ApplyAppearance",Activator.CreateInstance(window.GetType().GetNestedType("Look",BindingFlags.NonPublic),true));
         viewWidth=980; viewHeight=720; testScale=1.5;
         Call("ShowBoards",true);
+        Check(Walk<Button>((FrameworkElement)Field("chooser")).Any(b=>b.Content as string=="识别我的键盘并绑定"),"first launch binding");
         Pic("start");
         Click((Button)Field("silverCard"));
         Check((bool)Field("daylight") && (int)Get(Field("overview"),"CapStyle")==3 && Field("chooser")==null,"silver route");

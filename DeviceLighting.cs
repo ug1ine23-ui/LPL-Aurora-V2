@@ -54,7 +54,7 @@ namespace AuroraLite
             var copy = DiagnosisButton();
             DockPanel.SetDock(copy, Dock.Right);
             summary.Children.Add(copy);
-            var identify = Button("识别键盘", ShowIdentity);
+            var identify = Button("识别我的键盘并绑定", ShowIdentity);
             DockPanel.SetDock(identify, Dock.Right);
             summary.Children.Add(identify);
             connectionHint = Sub("连接失败时可复制诊断。包含识别结果和灯区规格，不含序列号、报文或按键记录。");
@@ -83,22 +83,59 @@ namespace AuroraLite
             return Scroll(body);
         }
 
+        bool manualUnbind;
         void ShowIdentity()
         {
+            if (busy || testing || closing || live || sending)
+            {
+                MessageBox.Show(this,"请先停止同步或按键测试，并等待连接结束。");
+                return;
+            }
             var identify = new IdentifyWindow(Brand.Version) {
                 Owner = this, Icon = Brand.Small, ShowInTaskbar = false,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner
             };
             if (device.Connected)
                 identify.CurrentConnection = "已连接 · " + device.Pid + " · 协议 " + device.Protocol + " · 固件 " + device.Firmware;
+            identify.forget.Visibility = (device.Bound || System.IO.File.Exists(device.BindingPath)) ? Visibility.Visible : Visibility.Collapsed;
+            bool waiting = waitingForUsb;
+            StopWaiting();
             identify.ShowDialog();
-            if (!identify.CheckRequested || busy || closing || device.Connected || testing) return;
+            if (identify.ForgetRequested && !busy && !live && !testing && !sending)
+            {
+                Run(async () => {
+                    manualUnbind = true;
+                    if (device.Connected) await ConnectFromWindow();
+                    device.SaveBinding(false);
+                    ClearConnectionNotice();
+                    connectionHint.Text = "已解绑。请重新识别并绑定目标键盘。";
+                    Log(connectionHint.Text);
+                });
+                return;
+            }
+            if (!identify.CheckRequested) waitingForUsb = waiting || waitingForUsb;
+            if (!identify.CheckRequested || busy || closing || testing || live || sending) return;
+            if (device.Connected)
+            {
+                device.Dispose();
+                device.Areas.Clear();
+                mapped = 0;
+                RefreshMatrixAreas();
+                UpdateButtons();
+            }
+            if (chooser != null)
+            {
+                launchPending = false;
+                CloseBoards();
+                SaveMode();
+            }
+            Navigate(DevicePage);
             CheckAndConnect(identify.CheckId);
         }
 
         void CheckAndConnect(string id)
         {
-            if (device.Connected || testing || busy || closing) return;
+            if (device.Connected || testing || busy || closing || (id != "1CA6:1A11" && id != "1CA6:1A14")) return;
             Run(async () => {
                 StopWaiting();
                 resumeLights = resumeMusic = false;
@@ -107,6 +144,8 @@ namespace AuroraLite
                 try
                 {
                     await OpenFromWindow(false);
+                    if (device.Connected)
+                        connectionHint.Text = "绑定成功 · "+device.Pid+" · "+mapped+" 键 · "+device.Areas.Count+" 个灯区。可调整灯光与按键。";
                     if (device.Connected)
                         Log("兼容检查通过 · " + device.Pid + " · 协议 " + device.Protocol + " · " + mapped + " 键");
                 }

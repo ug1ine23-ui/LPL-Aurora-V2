@@ -42,7 +42,7 @@ namespace AuroraLite
             };
         }
 
-        internal string Heading
+        public string Heading
         {
             get { return (Model ?? "同厂商候选设备") + "  ·  " + Id + "  ·  REV " + Revision; }
         }
@@ -95,7 +95,7 @@ namespace AuroraLite
                 b.HasControl = set.Contains("HID_DEVICE_UP:FFB0_U:0001");
                 b.HasKeys = set.Contains("HID_DEVICE_UP:0001_U:0006");
             }
-            return boards.Where(b => b.Model != null || b.Id == KnownId || b.HasKeys || b.HasControl).ToList();
+            return boards.Where(b => b.Model != null || b.Id == KnownId || b.Id == "1CA6:1A11" || b.HasKeys || b.HasControl).ToList();
         }
 
         // 该结构仅在同步枚举回调内有效，不保留设备集合或实例标识。

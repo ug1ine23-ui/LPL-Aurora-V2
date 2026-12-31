@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -16,6 +17,10 @@ namespace AuroraLite
         readonly TextBlock note = Label("", 13, "#BEC4D0", false);
         readonly TextBlock feedback = Label("", 12, "#BEC4D0", false);
         readonly Button copy, reload, inspect;
+        readonly ComboBox devices = new ComboBox { MinHeight=30, Margin=new Thickness(0,10,0,0) };
+        bool populating;
+        internal bool ForgetRequested;
+        internal Button forget;
         internal bool CheckRequested;
         internal string CheckId;
         internal string CurrentConnection = null;
@@ -72,7 +77,7 @@ namespace AuroraLite
             version = number;
             Title = "MANTELLO   ·   键盘识别   " + number;
             Width = 565;
-            Height = Math.Min(505, SystemParameters.WorkArea.Height - 8);
+            Height = Math.Min(604, SystemParameters.WorkArea.Height - 8);
             ResizeMode = ResizeMode.CanMinimize;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
@@ -81,6 +86,11 @@ namespace AuroraLite
             var col = new StackPanel { Margin = new Thickness(26,22,26,20) };
             Content = new ScrollViewer { Content = col, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             col.Children.Add(Label("M A N T E L L O     /     极光 65 V2     ·     设备识别与兼容性", 13, "#FF868A", true));
+            col.Children.Add(devices);
+            devices.DisplayMemberPath = "Heading";
+            devices.SelectionChanged += (s,e) => {
+                if (!populating) Display(devices.SelectedItem as BoardIdentity, false, false);
+            };
             var detail = new StackPanel();
             detail.Children.Add(title);
             note.Margin = new Thickness(0,8,0,0);
@@ -107,13 +117,17 @@ namespace AuroraLite
                 Close();
             }, true);
             actions.Children.Add(inspect);
-            copy = MakeButton("复制识别结果", Copy, false);
+            copy = MakeButton("复制诊断", Copy, false);
             reload = MakeButton("重新识别", () => Refresh(false), false);
             actions.Children.Add(copy);
             actions.Children.Add(reload);
             col.Children.Add(actions);
             feedback.LineHeight = 20;
             col.Children.Add(feedback);
+            forget = MakeButton("解除本机绑定", () => { ForgetRequested=true; Close(); },false);
+            forget.Visibility = Visibility.Collapsed;
+            forget.HorizontalAlignment = HorizontalAlignment.Left;
+            col.Children.Add(forget);
             Present(null, false);
             SourceInitialized += (s,e) => ((HwndSource)PresentationSource.FromVisual(this)).AddHook(Changed);
             Loaded += (s,e) => Refresh(false);
@@ -147,22 +161,38 @@ namespace AuroraLite
 
         internal void Present(List<BoardIdentity> list, bool failed)
         {
-            board = list != null && list.Count == 1 ? list[0] : null;
+            populating = true;
+            devices.ItemsSource = null;
+            devices.ItemsSource = list;
+            devices.SelectedIndex = list != null && list.Count == 1 ? 0 : -1;
+            devices.Visibility = list != null && list.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            populating = false;
+            Display(devices.SelectedItem as BoardIdentity,failed,list==null);
+        }
+
+        void Display(BoardIdentity selected, bool failed, bool loading)
+        {
+            var list = devices.ItemsSource as List<BoardIdentity>;
+            board = selected;
             reload.IsEnabled = failed || list != null;
             copy.IsEnabled = board != null;
             inspect.Visibility = Standalone ?
                 Visibility.Collapsed : Visibility.Visible;
-            inspect.Content = CurrentConnection == null ? "检查兼容性" : "已连接";
-            inspect.IsEnabled = CurrentConnection == null && board != null && board.HasKeys && board.HasControl &&
+            inspect.Content = CurrentConnection == null ? "只读检查并绑定" : "重新检查并绑定";
+            bool duplicate = board != null && list.Count(b=>b.Id == board.Id)>1;
+            inspect.IsEnabled = !duplicate && board != null && board.HasKeys && board.HasControl &&
                 (board.Id == BoardIdentity.KnownId || (board.Id == "1CA6:1A11" && board.Revision == "0100"));
             foreach (var button in choices) button.IsEnabled = board != null;
             Choose(0);
+            if (duplicate) feedback.Text = "相同编号无法安全区分，请只保留一把。";
+            else if (board != null && !inspect.IsEnabled && !Standalone)
+                feedback.Text = "型号、版本或接口未通过核对。未发送控制指令，请复制诊断。";
             if (failed)
             {
                 title.Text = "无法读取设备列表";
                 note.Text = "请确认 Windows 能识别这把键盘，然后点「重新识别」。";
             }
-            else if (list == null)
+            else if (loading)
             {
                 title.Text = "正在识别键盘…";
                 note.Text = "请保持 USB 连接。";
@@ -171,11 +201,11 @@ namespace AuroraLite
             {
                 title.Text = list.Count == 0 ? "未发现匹配的键盘" : "发现多台候选设备";
                 note.Text = list.Count == 0 ? "请用 USB 数据线直连电脑。若键盘可以打字，请核对型号和官方驱动显示的名称。"
-                    : "请只保留本次要测试的键盘，拔掉其他候选设备后会自动重新识别。";
+                    : "请从上方列表选择目标。相同编号请只连接一把。";
             }
             else
             {
-                title.Text = board.Heading;
+                title.Text = duplicate ? "相同编号无法区分，请仅连接一把" : board.Heading;
                 note.Text = (CurrentConnection != null && CurrentConnection.Contains(board.Id.Substring(5)) ? CurrentConnection : board.Status) + "\n" + (board.HasKeys ? "键盘接口已发现" : "未发现键盘接口") + "    /    " +
                     (board.HasControl ? "控制接口 FFB0:0001" : "未发现 FFB0:0001") +
                     "\n" + (board.Finish == null ? "设备未标明颜色，请在下方确认。" : "设备名称标注为" + board.Finish + "，请核对实物。");
@@ -192,12 +222,12 @@ namespace AuroraLite
                 choices[i].Background = Ink(selected ? "#49272E" : "#25282F");
                 choices[i].Content = (selected ? "✓  " : "") + labels[i];
             }
-            feedback.Text = Standalone ? "仅在本机读取设备信息。" : "检查会发送协议查询。匹配已知方案后自动连接。\n复制内容不含序列号、设备路径或按键记录。";
+            feedback.Text = Standalone ? "仅在本机读取设备信息。" : "仅在本机绑定规格，每次重连复核。不会按颜色推断银河600批次。\n复制内容不含序列号、设备路径或按键记录。";
         }
 
         internal string Report()
         {
-            return board == null ? "" : "MANTELLO " + version + " · USB 识别\r\n" + board.Report(labels[choice]) + (CurrentConnection == null ? "" : "\r\n" + CurrentConnection);
+            return board == null ? "" : "MANTELLO " + version + " · USB 识别\r\n" + board.Report(labels[choice]) + (CurrentConnection == null || !CurrentConnection.Contains(board.Id.Substring(5)) ? "" : "\r\n" + CurrentConnection);
         }
 
         void Copy()

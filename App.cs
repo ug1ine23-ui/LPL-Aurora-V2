@@ -409,8 +409,9 @@ namespace AuroraLite
             finally
             {
                 busy = false;
-                if (connected && !device.Connected && action != ConnectFromWindow)
+                if (connected && !device.Connected && action != ConnectFromWindow && !manualUnbind)
                     ConnectionLost("设备通信中断。");
+                manualUnbind = false;
                 UpdateButtons();
             }
         }

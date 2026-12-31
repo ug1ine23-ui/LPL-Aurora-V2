@@ -134,6 +134,13 @@ namespace AuroraLite
             var hint = Caption("选择后自动识别 USB 设备。点击顶部键盘可重新选择，日月按钮可独立切换明暗。",14,"B6C1D2");
             hint.Margin = new Thickness(0,26,0,0);
             content.Children.Add(hint);
+            if (launch)
+            {
+                var bind = Button("识别我的键盘并绑定", ShowIdentity, true);
+                bind.HorizontalAlignment = HorizontalAlignment.Center;
+                bind.Margin = new Thickness(0,12,0,0);
+                content.Children.Add(bind);
+            }
             if (!launch)
             {
                 var cancel = Button("返回",CloseBoards);

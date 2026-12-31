@@ -31,7 +31,7 @@ namespace AuroraLite
             TargetChanged();
             await device.Connect();
             Log(AuroraDevice.DescribeLighting(0, device.OriginalLighting));
-            if (device.IsCandidate)
+            if (device.StrictProfile)
                 spaceLampReport = device.VerifiedLamps;
             else
             {
@@ -74,10 +74,15 @@ namespace AuroraLite
                     }
                 }
 
-                if (device.IsCandidate)
+                if (device.StrictProfile)
                     throw new ConnectionIssue("CHANGED", "设备已更换", "请重新识别键盘。");
             }
 
+            LoadVerifiedControls();
+        }
+
+        void LoadVerifiedControls()
+        {
             device.ConnectionStage = "匹配物理键位";
             mapped = KeyboardModel.Map(keyboard.Keys, device.KeyCodes, device.Styles);
             spaceLighting.Configure(keyboard.Keys, device.KeyCodes, device.Styles, spaceLampReport);
@@ -91,9 +96,10 @@ namespace AuroraLite
 
             device.ConnectionStage = "已匹配 " + mapped + " / " + keyboard.Keys.Count + " 个键位";
             detail.Text = "AURORA65-V2 · VID 1CA6 / PID " + device.Pid + " · 固件 " + device.Firmware + " · 协议 " + device.Protocol;
-            device.RememberProfile();
+            if (device.RequestedProduct != 0) device.SaveBinding(true);
+            if (device.Bound) detail.Text += " · 已绑定";
             receivedFirstLighting = true;
-            SaveLightingDiagnostics();
+            if (!device.StrictProfile) SaveLightingDiagnostics();
             TargetChanged();
             QueueRead();
             Log("已匹配 " + mapped + " / " + keyboard.Keys.Count + " 个物理键位。");
@@ -171,7 +177,7 @@ namespace AuroraLite
                 Log(AuroraDevice.DescribeLighting(area.Index, original));
             }
 
-            SaveLightingDiagnostics();
+            if (!device.StrictProfile) SaveLightingDiagnostics();
             activeMatrix = chosen;
             lastMatrixSend = 0;
             matrixStatus.Text = "实体装饰区域：" + String.Join(" / ", targets.Select(x => x.Index + " · " + x.Cols + "×" + x.Rows));

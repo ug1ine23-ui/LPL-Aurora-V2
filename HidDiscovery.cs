@@ -25,6 +25,7 @@ namespace AuroraLite
         internal sealed class Scan
         {
             const string Prefix = @"HID\VID_1CA6&PID_";
+            internal ushort Filter;
             internal bool TargetSeen, Seen11, Seen14;
             internal ushort Selected { get { return Seen11 ? Candidate : Product; } }
             internal string OtherProduct;
@@ -43,6 +44,7 @@ namespace AuroraLite
                         if ((id.Length == Prefix.Length + 4 || id[Prefix.Length + 4] == '&') &&
                             Array.TrueForAll(product.ToCharArray(), Uri.IsHexDigit))
                         {
+                            if (Filter != 0 && !String.Equals(product,Filter.ToString("X4"),StringComparison.OrdinalIgnoreCase)) continue;
                             if (String.Equals(product, "1A14", StringComparison.OrdinalIgnoreCase))
                                 target = TargetSeen = Seen14 = true;
                             else if (String.Equals(product, "1A11", StringComparison.OrdinalIgnoreCase))
@@ -81,15 +83,15 @@ namespace AuroraLite
                         "已识别设备，但控制接口未就绪。请直连 USB，等待几秒后重试。", true);
                 if (OtherProduct != null)
                     return new ConnectionIssue("MODEL", "未发现适配的型号",
-                        "发现同厂商的其他设备编号。请点「识别键盘」，确认外壳颜色并复制结果。");
+                        "发现同厂商的其他设备编号。请点「识别我的键盘并绑定」，确认外壳颜色并复制结果。");
                 return new ConnectionIssue("MISSING", "未检测到极光 65 V2",
                     "请核对键盘底标，用支持数据传输的 USB 线直连电脑。请先绕过扩展坞或 USB 集线器。", true);
             }
         }
 
-        internal static Scan ScanHid()
+        internal static Scan ScanHid(ushort filter = 0)
         {
-            var scan = new Scan();
+            var scan = new Scan { Filter = filter };
             var guid = HidClass;
             IntPtr set = Native.SetupDiGetClassDevs(ref guid, null, IntPtr.Zero, 0x12);
             if (set == new IntPtr(-1))
@@ -175,7 +177,11 @@ namespace AuroraLite
             try
             {
                 Native.Caps c;
-                if (Native.HidP_GetCaps(prep, out c) != 0x00110000 ||
+                if (Native.HidP_GetCaps(prep, out c) != 0x00110000)
+                    throw Incompatible("无法读取控制接口");
+                ControlSummary = String.Format("{0:X4}:{1:X4} · IN/OUT/Feature {2}/{3}/{4} · REV {5:X4}",
+                    c.UsagePage,c.Usage,c.InputLength,c.OutputLength,c.FeatureLength,a.Version);
+                if (
                     a.Product != ProductId || (IsCandidate && (a.Version != 0x0100 || c.FeatureLength != 0)) ||
                     !IsControl(a.Vendor, a.Product, c.UsagePage, c.Usage, c.InputLength, c.OutputLength))
                     throw new ConnectionIssue("CAPS", "控制接口规格不匹配",
@@ -191,7 +197,7 @@ namespace AuroraLite
         {
             if (scan.Seen11 && scan.Seen14)
                 throw new ConnectionIssue("MULTIPLE", "同时发现两种键盘", "请先只连接要使用的一把键盘。");
-            if (scan.Seen11 && scan.DetailError != 0)
+            if ((scan.Seen11 || scan.Filter != 0) && scan.DetailError != 0)
                 throw new ConnectionIssue("SCAN", "设备列表不完整", "请重新插拔后再试。");
             if (scan.Paths.Count == 0)
                 throw scan.Missing();
@@ -205,14 +211,15 @@ namespace AuroraLite
         FileStream OpenNative()
         {
             ConnectionStage = "查找 USB 设备";
-            var scan = ScanHid();
+            ControlSummary = "未核实";
+            var scan = ScanHid(SelectProduct());
             Detection = scan.Summary;
             string path = SingleTarget(scan);
             ProductId = scan.Selected;
             if (RequestedProduct != 0 && ProductId != RequestedProduct)
                 throw new ConnectionIssue("CHANGED", "设备已更换", "请重新识别键盘。");
-            if (IsCandidate && RequestedProduct != Candidate && !ProfileSaved())
-                throw new ConnectionIssue("CHECK", "发现键盘 1CA6:1A11", "仅限极光 65 V2。点「检查兼容性」发送查询，核对协议、键位和灯区。通过后自动连接。");
+            if (IsCandidate && RequestedProduct != Candidate && !Bound)
+                throw new ConnectionIssue("CHECK", "发现键盘 1CA6:1A11", "仅限极光 65 V2。点「识别我的键盘并绑定」发送查询，核对协议、键位和灯区。通过后自动连接。");
             // 传输查询需要双向句柄。先确认只读属性，再复核实际通信句柄。
             ConnectionStage = "读取控制接口规格";
             using (var info = Native.CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero))

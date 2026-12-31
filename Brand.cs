@@ -10,15 +10,15 @@ using System.Reflection;
 
 [assembly: AssemblyTitle("MANTELLO")]
 [assembly: AssemblyProduct("MANTELLO")]
-[assembly: AssemblyVersion("1.0.11.0")]
-[assembly: AssemblyFileVersion("1.0.11.0")]
-[assembly: AssemblyInformationalVersion("1.0.11")]
+[assembly: AssemblyVersion("1.0.12.0")]
+[assembly: AssemblyFileVersion("1.0.12.0")]
+[assembly: AssemblyInformationalVersion("1.0.12")]
 namespace AuroraLite
 {
     // 同一个图标资源用于侧栏、窗口和托盘 / One asset for every display scale.
     internal static class Brand
     {
-        public const string Version = "1.0.11";
+        public const string Version = "1.0.12";
         public static readonly BitmapSource Cape;
         public static readonly BitmapSource Small;
         public static readonly Geometry Wordmark;

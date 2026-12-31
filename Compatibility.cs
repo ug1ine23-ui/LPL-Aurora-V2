@@ -7,39 +7,8 @@ namespace AuroraLite
 {
     internal sealed partial class AuroraDevice
     {
-        // 仅记住该批次通过过测试。每次打开都重新核对真实句柄和应答。
-        const string Profile = "1CA6:1A11/0100/1.3.0.0/67/6x15/1x12/4x98/5";
-        static string ProfilePath
-        {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "AuroraLite", "compatibility-1A11.txt"); }
-        }
         bool verified;
         internal int VerifiedLamps;
-
-        static bool ProfileSaved() { return SavedAt(ProfilePath); }
-
-        static bool SavedAt(string path)
-        {
-            try { return File.Exists(path) && File.ReadAllText(path) == Profile; }
-            catch (IOException) { return false; }
-            catch (UnauthorizedAccessException) { return false; }
-        }
-
-        internal void RememberProfile() { RememberAt(ProfilePath); }
-
-        void RememberAt(string path)
-        {
-            if (!IsCandidate || !Connected || SavedAt(path)) return;
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.WriteAllText(path, Profile);
-                Note("已在本机记住 1A11，下次连接自动复核。");
-            }
-            catch (IOException) { Note("本次已连接，下次需要重新检查。"); }
-            catch (UnauthorizedAccessException) { Note("无法保存兼容记录，下次需要重新检查。"); }
-        }
 
         static ConnectionIssue Incompatible(string message)
         {
