@@ -96,7 +96,8 @@ namespace AuroraLite
 
             device.ConnectionStage = "已匹配 " + mapped + " / " + keyboard.Keys.Count + " 个键位";
             detail.Text = "AURORA65-V2 · VID 1CA6 / PID " + device.Pid + " · 固件 " + device.Firmware + " · 协议 " + device.Protocol;
-            if (device.RequestedProduct != 0) device.SaveBinding(true);
+            if (device.RequestedProduct != 0 || device.AutoBindSeven) device.SaveBinding(true);
+            if (device.SilverSeven()) detail.Text += " · 银翼七模式";
             if (device.Bound) detail.Text += " · 已绑定";
             receivedFirstLighting = true;
             if (!device.StrictProfile) SaveLightingDiagnostics();
@@ -249,6 +250,11 @@ namespace AuroraLite
                 {
                     foreach (var item in backups)
                     {
+                        if (!device.SafeBase(item.Key, item.Value))
+                        {
+                            Log("灯区 " + item.Key + " 未写回未知预设，请用键盘快捷键切换灯效。");
+                            continue;
+                        }
                         bool okMatrix = await device.WriteLighting(item.Key, item.Value);
                         Log(okMatrix ? "装饰灯 " + item.Key + " 原设置已恢复。" : "装饰灯恢复未确认。");
                     }

@@ -218,8 +218,6 @@ namespace AuroraLite
             ProductId = scan.Selected;
             if (RequestedProduct != 0 && ProductId != RequestedProduct)
                 throw new ConnectionIssue("CHANGED", "设备已更换", "请重新识别键盘。");
-            if (IsCandidate && RequestedProduct != Candidate && !Bound)
-                throw new ConnectionIssue("CHECK", "发现键盘 1CA6:1A11", "仅限极光 65 V2。点「识别我的键盘并绑定」发送查询，核对协议、键位和灯区。通过后自动连接。");
             // 传输查询需要双向句柄。先确认只读属性，再复核实际通信句柄。
             ConnectionStage = "读取控制接口规格";
             using (var info = Native.CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero))

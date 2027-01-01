@@ -338,7 +338,7 @@ namespace AuroraLite
             if (baseBtn == null)
                 return;
             byte[] data;
-            bool read = lampReadings.TryGetValue(LampId, out data) && EditableLamp(data);
+            bool read = lampReadings.TryGetValue(LampId, out data) && EditableLamp(data) && device.SafeBase(LampId, data);
             bool ready = lampPicker.SelectedItem != null && device.Connected && !busy && !closing && !live && !testing;
             lampRead.IsEnabled = ready;
             lampPicker.IsEnabled = !busy && lampPicker.Items.Count > 1;
@@ -353,7 +353,7 @@ namespace AuroraLite
             else if (live || testing)
                 lampStatus.Text = "实时输出或按键测试中。停止后可以重新读取。";
             else if (!read)
-                lampStatus.Text = "未读到支持的参数，已禁止应用。";
+                lampStatus.Text = "请读取参数或用键盘切换到已知灯效。未确认预设不可写回。";
             else if (edited)
                 lampStatus.Text = "待确认。只会改变选中灯区的亮度和速度。";
             else

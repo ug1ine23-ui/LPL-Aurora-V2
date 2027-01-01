@@ -18,6 +18,8 @@ partial class Walkthrough
     // 从驱动的实际 67 键几何生成合成 USB 回包，不使用实机、缓存或用户设置。
     sealed class CandidateReports : MemoryStream
     {
+        internal byte[] last;
+        internal byte[] light,setting;
         internal int Sends;
         internal string Fault;
         byte[] reply;
@@ -36,20 +38,33 @@ partial class Walkthrough
                 styles[pos]=(ushort)(((4+4*y)<<11) | (x<<4) | 1);
                 n++;
             }
-            if (fault=="keys") codes[0]=0;
+            if (fault=="keys" || fault=="sevenKeys") codes[0]=0;
         }
 
         public override Task WriteAsync(byte[] b,int start,int count,CancellationToken token)
         {
             Check(count==65 && b[0]==0,"packet");
             Sends++;
+            if(Sends>17 && Fault=="seven")
+            {
+                last=(byte[])b.Clone();
+                if(b[1]==5 && b[2]==5) return Task.FromResult(0);
+                if(b[1]==5 && b[2]==2) light=b.Skip(5).Take(6).ToArray();
+                else if(b[1]==4 && b[2]==2) setting=b.Skip(5).Take(23).ToArray();
+                else Check(b[2]==1 && (b[1]==5 || b[1]==4),"unknown output");
+                reply=b.Skip(1).Take(4).Concat(b[1]==5?light:setting).ToArray();
+                return Task.FromResult(0);
+            }
             if(Sends==1) reply=new byte[]{1,1,1,(byte)(Fault=="protocol"?4:3),0,0};
-            else if(Sends==2) reply=new byte[]{1,2,0,0,0,26,0,(byte)(Fault=="id" || Fault=="black"?20:17),0,2,0,0};
+            else if(Sends==2) reply=new byte[]{1,2,0,0,0,26,0,(byte)(Fault=="id" || Fault=="black" || Fault=="sevenBlack"?20:17),0,(byte)(Fault=="sevenFirmware"?3:2),0,0};
             else if(Sends==3) reply=new byte[]{5,1,0,0,1,14,100,50,0,1};
             else if(Sends==4)
             {
                 reply=new byte[]{2,8,0,3,0,20,6,15,1,6,1,12,2,11,4,(byte)(Fault=="areas"?97:98)};
                 if(Fault=="swapped") reply=new byte[]{2,8,0,3,1,10,4,98,0,18,6,15,2,5,1,12};
+                if(Fault.StartsWith("seven")) reply[9]=7;
+                if(Fault=="sevenShape") reply[15]=97;
+                if(Fault=="sevenOther") reply[9]=8;
                 if(Fault=="duplicate") reply[12]=1;
                 if(Fault=="unknown") reply[12]=4;
                 if(Fault=="missing") reply[3]=2;
@@ -61,7 +76,7 @@ partial class Walkthrough
                 if(Fault=="extra") reply[13]=12;
                 if(Fault=="reshape") { reply[14]=8; reply[15]=49; }
             }
-            else if(Sends==5) reply=new byte[]{2,11,0,(byte)(Fault=="space"?1:2)};
+            else if(Sends==5) reply=new byte[]{2,11,0,(byte)(Fault=="space" || Fault=="sevenSpace"?1:2)};
             else
             {
                 int row=(Sends-6)/2;
@@ -77,7 +92,7 @@ partial class Walkthrough
         {
             Array.Copy(reply,0,b,1,reply.Length);
             b[64]=241;
-            return Task.FromResult(Fault=="short" || (Fault=="truncated" && Sends==4)?7:65);
+            return Task.FromResult((Fault=="sevenCut" && Sends==8) || Fault=="short" || (Fault=="truncated" && Sends==4)?7:65);
         }
     }
 
@@ -86,6 +101,29 @@ partial class Walkthrough
         // 复用同一连接对象，持久记录只写入本次测试的隔离目录。
         var unit=Activator.CreateInstance(device,true);
         device.GetField("ProductId",M).SetValue(unit,(ushort)0x1A11);
+        foreach(string fault in new[]{"seven","sevenSpace","sevenKeys","sevenShape","sevenOther","sevenFirmware","sevenBlack","sevenCut","seven"})
+        {
+            ushort pid=(ushort)(fault=="sevenBlack"?0x1A14:0x1A11);
+            device.GetField("ProductId",M).SetValue(unit,pid);
+            device.GetField("RequestedProduct",M).SetValue(unit,pid);
+            var input=new CandidateReports(fault);
+            Exception error=null;
+            try { ((Task)Run(unit,"Handshake",input)).GetAwaiter().GetResult(); }
+            catch(IOException ex) { error=ex; }
+            int count=fault=="seven" || fault=="sevenKeys"?17:fault=="sevenSpace"?5:fault=="sevenCut"?8:4;
+            bool passSeven=fault=="seven";
+            Check((error==null)==passSeven && (bool)Get(unit,"Connected")==passSeven && input.CanRead==passSeven && input.Sends==count,"read-only "+fault);
+            var summary=(string)Run(unit,"ConnectionSummary",error);
+            Check(!summary.Contains("READONLY") && summary.Contains("67/67")== (fault=="seven"),"result "+fault);
+            Check(summary.Contains("7 模式变体")== (count>4),"scope "+fault);
+            if(fault=="seven") {
+                Check(summary.Contains("5/5") && summary.Contains("模式数 7") && (bool)Run(unit,"SupportedAreas"),"mapping");
+                File.WriteAllText(Path.Combine(dir,"simulated-seven.txt"),summary);
+            }
+            Console.WriteLine(fault+" queries="+input.Sends+" "+(error==null?"ready":error.Message));
+            ((IDisposable)unit).Dispose();
+        }
+        device.GetField("RequestedProduct",M).SetValue(unit,(ushort)0);
         foreach(string fault in new[]{"areas","swapped","duplicate","unknown","empty","missing","overflow","invalid","zero","mode","extra","reshape","truncated","protocol","ok"})
         {
             bool pass=fault=="ok" || fault=="swapped";
@@ -173,18 +211,18 @@ partial class Walkthrough
 
     static void BindingChecks(Type device)
     {
-        string path=Path.Combine(dir,"test-binding.txt");
+        string path=Path.Combine(dir,"test-binding-"+Guid.NewGuid().ToString("N")+".txt");
         var d=Field("device");
         string old=(string)Get(d,"BindingPath");
         Action<object,string,object> put=(o,k,v)=>device.GetField(k,M).SetValue(o,v);
         put(d,"BindingPath",path);
         Check((ushort)Run(d,"SelectProduct")==0,"first run");
-        foreach(string variant in new[]{"swapped","black"})
+        foreach(string variant in new[]{"seven","swapped","black"})
         {
             ushort pid=(ushort)(variant=="black"?0x1A14:0x1A11);
             put(d,"ProductId",pid);
-            put(d,"RequestedProduct",pid);
-            Check((ushort)Run(d,"SelectProduct")==pid,"explicit selection");
+            put(d,"RequestedProduct",variant=="seven"?(ushort)0:pid);
+            Check((ushort)Run(d,"SelectProduct")== (variant=="seven"?0:pid),"selection");
             put(d,"ControlSummary","FFB0:0001 · IN/OUT/Feature 65/65/0 · REV 0100");
             var sim=new CandidateReports(variant);
             ((Task)Run(d,"Handshake",sim)).GetAwaiter().GetResult();
@@ -193,6 +231,43 @@ partial class Walkthrough
             Call("UpdateButtons");
             Check((bool)Get(d,"Bound") && (int)Field("mapped")==67 && ((Button)Field("liveBtn")).IsEnabled &&
                 ((ComboBox)Field("matrixAreas")).Items.Count==2 && sim.Sends==17,"controls not loaded");
+            if(variant=="seven")
+            {
+                Check(File.ReadAllText(path).Contains("1:7:1x12"),"persist real count");
+                File.WriteAllText(Path.Combine(dir,"seven-ui.txt"),(string)Call("ConnectionText"));
+
+                Run(d,"ResumeFrames");
+                foreach(byte zone in new byte[]{0,1,2})
+                {
+                    int n=zone==0?126:zone==1?12:392;
+                    var pixels=Enumerable.Repeat(System.Windows.Media.Color.FromRgb(12,34,56),n).ToArray();
+                    int before=sim.Sends;
+                    ((Task)Run(d,"SendFrame",zone,pixels,zone==0?Enumerable.Repeat(true,n).ToArray():null)).GetAwaiter().GetResult();
+                    Check(sim.Sends-before==(n+14)/15 && sim.last.Take(9).SequenceEqual(new byte[]{0,5,5,zone,(byte)((n-1)/15),56,34,12,255}) &&
+                        sim.last.Skip(5+4*((n-1)%15+1)).All(v=>v==0),"frame "+zone);
+                    sim.light=new byte[]{1,3,90,50,0,1};
+                    var param=((Task<byte[]>)Run(d,"ReadLighting",zone)).GetAwaiter().GetResult();
+                    param[2]=80; param[3]=55;
+                    Check(((Task<bool>)Run(d,"WriteLighting",zone,param)).GetAwaiter().GetResult() &&
+                        sim.light.SequenceEqual(param) && sim.last.Take(5).SequenceEqual(new byte[]{0,5,1,zone,0}),"lighting "+zone);
+                }
+                foreach(byte mode in new byte[]{2,6,7,255})
+                {
+                    sim.light=new byte[]{1,(byte)(mode==2?3:mode),90,50,0,0};
+                    ((Task)Run(d,"ReadLighting",(byte)1)).GetAwaiter().GetResult();
+                    int guard=sim.Sends;
+                    try { ((Task)Run(d,"WriteLighting",(byte)1,new byte[]{1,mode,90,50,0,0})).GetAwaiter().GetResult(); throw new Exception("preset"); }
+                    catch(IOException) { Check(sim.Sends==guard,"unsafe write"); }
+                }
+                sim.setting=new byte[23];
+                sim.setting[19]=160;
+                var key=((Task<byte[]>)Run(d,"ReadSetting",0,4)).GetAwaiter().GetResult();
+                key[5]=100;
+                ((Task)Run(d,"WriteSetting",key)).GetAwaiter().GetResult();
+                Check(sim.last.Take(5).SequenceEqual(new byte[]{0,4,2,0,0}) &&
+                    ((Task<byte[]>)Run(d,"ReadSetting",0,4)).GetAwaiter().GetResult().SequenceEqual(key),"key readback");
+                Console.WriteLine("PASS auto binding, frames 9+1+27, base readback, blocked unknown presets, key roundtrip");
+            }
             put(d,"RequestedProduct",(ushort)0);
             Set("usbEvents",true);
             Call("ConnectionLost","QA");
@@ -210,7 +285,7 @@ partial class Walkthrough
             put(fresh,"ControlSummary",Get(d,"ControlSummary"));
             ((Task)Run(fresh,"Handshake",new CandidateReports(variant))).GetAwaiter().GetResult();
             ((IDisposable)fresh).Dispose();
-            if(variant=="swapped")
+            if(variant!="black")
             {
                 try { ((Task)Run(fresh,"Handshake",new CandidateReports("ok"))).GetAwaiter().GetResult(); throw new Exception("changed layout admitted"); }
                 catch(IOException) { Check(!(bool)Get(fresh,"Connected"),"changed layout"); }

@@ -91,6 +91,11 @@ namespace AuroraLite
             Detection = "尚未完成";
             var opened = await Task.Run(() => OpenNative());
             await Handshake(opened);
+            if (IsCandidate && RequestedProduct == 0 && !Bound && !SilverSeven())
+            {
+                Dispose();
+                throw new ConnectionIssue("CHECK", "发现键盘 1CA6:1A11", "请点「识别我的键盘并绑定」确认目标。");
+            }
         }
 
         // 传输与握手分开，测试可用内存流验证不兼容设备在身份校验后立即停止。
@@ -197,7 +202,9 @@ namespace AuroraLite
         public async Task<byte[]> ReadLighting(byte area)
         {
             var r = await Query(new byte[] { 5, 1, area, 0 }, 10);
-            return r.Skip(4).Take(6).ToArray();
+            var snapshot = r.Skip(4).Take(6).ToArray();
+            if (IsCandidate && area < baseSnapshots.Length) baseSnapshots[area] = (byte[])snapshot.Clone();
+            return snapshot;
         }
 
         // 只读 RGB 校正值，不修改固件或校准。
@@ -212,10 +219,23 @@ namespace AuroraLite
             return "灯区 " + area + " · 开关 " + v[0] + " · 模式 " + v[1] + " · 亮度 " + v[2] + "% · 速度 " + v[3] + " · 方向 " + v[4] + " · 色号 " + v[5];
         }
 
+        readonly byte[][] baseSnapshots = new byte[3][];
+
+        // DirectDrive 不含模式号。基础参数报文包含模式，只允许回写已知范围。
+        internal bool SafeBase(byte area, byte[] v)
+        {
+            if (!SilverSeven()) return true;
+            var read = area <= 2 ? baseSnapshots[area] : null;
+            return read != null && v != null && v.Length == 6 && v[0] <= 1 &&
+                v[0] == read[0] && v[1] == read[1] && v[4] == read[4] && v[5] == read[5] &&
+                v[1] < (area == 0 ? 20 : area == 1 ? 6 : 11) && v[2] <= 100 && v[3] <= 100;
+        }
+
         public async Task<bool> WriteLighting(byte area, byte[] values)
         {
             if (area > 5 || (area != 0 && !Areas.Any(a => a.Index == area)) || values.Length != 6)
                 throw new ArgumentException();
+            if (!SafeBase(area, values)) throw Incompatible("当前灯效编号或参数未核实，已阻止写入");
             var result = await Query(new byte[] { 5, 2, area, 0 }.Concat(values).ToArray(), 10, 4);
             var actual = await ReadLighting(area);
             return actual.SequenceEqual(values);

@@ -43,9 +43,11 @@ namespace AuroraLite
                 throw Incompatible("已绑定的设备规格发生变化，请重新识别");
         }
 
+        internal bool AutoBindSeven { get { return RequestedProduct == 0 && expected == null && SilverSeven(); } }
+
         internal void SaveBinding(bool bind)
         {
-            if (bind && (!Connected || !verified || RequestedProduct != ProductId || !SupportedAreas() || VerifiedLamps != 5))
+            if (bind && (!Connected || !verified || (RequestedProduct != ProductId && !AutoBindSeven) || !SupportedAreas() || VerifiedLamps != 5))
                 throw Incompatible("设备尚未通过绑定检查");
             string value = bind ? Signature() : "off";
             Directory.CreateDirectory(Path.GetDirectoryName(BindingPath));
