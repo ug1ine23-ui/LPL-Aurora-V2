@@ -81,79 +81,126 @@ namespace AuroraLite
                 FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, HorizontalAlignment = HorizontalAlignment.Center };
         }
 
+        // 单一分隔线同时控制布局和命中区域。仅在目标改变时启动短动画。
+        sealed class SplitView : Grid
+        {
+            internal static readonly DependencyProperty RatioProperty = DependencyProperty.Register(
+                "Ratio",typeof(double),typeof(SplitView),new PropertyMetadata(.5,(o,e)=>{
+                    var g=(SplitView)o;
+                    double x=(double)e.NewValue;
+                    g.ColumnDefinitions[0].Width=new GridLength(x,GridUnitType.Star);
+                    g.ColumnDefinitions[1].Width=new GridLength(1-x,GridUnitType.Star);
+                }));
+            internal double Ratio { get { return (double)GetValue(RatioProperty); } }
+            double target=.5;
+            AnimationClock transition;
+            internal void Expand(double next,bool motion)
+            {
+                if(target==next) return;
+                target=next;
+                double start=Ratio;
+                SetValue(RatioProperty,next);
+                transition=motion ? new DoubleAnimation(start,next,TimeSpan.FromMilliseconds(225)){
+                    EasingFunction=new CubicEase { EasingMode=EasingMode.EaseInOut }, FillBehavior=FillBehavior.Stop
+                }.CreateClock() : null;
+                ApplyAnimationClock(RatioProperty,transition);
+            }
+            internal void Track(double x,bool motion)
+            {
+                double delta=x-ActualWidth*Ratio;
+                if(Math.Abs(delta)>4) Expand(delta<0?.65:.35,motion);
+            }
+        }
+
         Button BoardCard(bool silver)
         {
-            string name = silver ? "银翼" : "墨霜";
-            var b = Button("", () => SelectBoard(silver));
-            b.Width = 412;
-            b.Height = 330;
-            b.Padding = T(0);
-            b.Margin = new Thickness(9,0,9,0);
-            b.Background = silver ? Wash(74,"FFFFFF","E7ECF4","D2DBEA") : Wash(74,"35373D","212228","131419");
-            b.BorderBrush = B(Tone(silver ? "F8FAFF" : "45474F"));
-            var panel = Stack();
-            panel.Children.Add(Caption("IPI    /    AURORA 65 V2",12,silver?"50617A":"BCC1CE",true));
-            var image = KeyboardPicture(silver ? 3 : 0, 366);
-            image.Margin = new Thickness(0,13,0,13);
-            panel.Children.Add(image);
-            panel.Children.Add(Caption(name,26,silver?"152038":"FFFFFF",true));
-            var note = Caption(silver ? "银色机身  ·  白色侧刻  →" : "黑色机身  ·  烟黑透光  →",14,silver?"354763":"FFD0D5");
-            note.Margin = new Thickness(0,8,0,0);
-            panel.Children.Add(note);
-            b.Content = panel;
+            string name=silver?"银翼":"墨霜";
+            var surface=new Grid { Background=silver ? Wash(75,"FFFFFF","F3F5F8","DFE4EB") : Wash(75,"202126","101115","07080B") };
+            var image=KeyboardPicture(silver?3:0,820);
+            image.Width=Double.NaN;
+            image.Margin=new Thickness(22,92,22,142);
+            image.Stretch=Stretch.Uniform;
+            RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.LowQuality);
+            surface.Children.Add(image);
+            var title=Caption(name,29,silver?"171B24":"F6F7FA",true);
+            title.VerticalAlignment=VerticalAlignment.Bottom;
+            title.Margin=new Thickness(0,0,0,106);
+            surface.Children.Add(title);
+            var b=new Button { Content=surface,Template=new ControlTemplate(typeof(Button)){
+                VisualTree=new FrameworkElementFactory(typeof(ContentPresenter)) },
+                HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Stretch,
+                FocusVisualStyle=null,Margin=T(0),Padding=T(0),BorderThickness=T(0),Focusable=true,IsTabStop=true };
             System.Windows.Automation.AutomationProperties.SetName(b,"选择"+name);
-            var lift = new TranslateTransform();
-            b.RenderTransform = lift;
-            b.MouseEnter += (s,e) => { if (overview.AllowMotion) lift.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(-6,TimeSpan.FromMilliseconds(150))); };
-            b.MouseLeave += (s,e) => { if (overview.AllowMotion) lift.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(0,TimeSpan.FromMilliseconds(160))); };
+            b.Click+=(sender,e)=>SelectBoard(silver);
+            b.GotKeyboardFocus+=(sender,e)=>{
+                title.TextDecorations=TextDecorations.Underline;
+                var split=chooser as SplitView;
+                if(split!=null && !b.IsMouseOver) split.Expand(silver?.35:.65,overview.AllowMotion);
+            };
+            b.LostKeyboardFocus+=(sender,e)=>title.TextDecorations=null;
+            b.PreviewKeyDown+=(sender,e)=>{
+                if(e.Key==Key.Left || e.Key==Key.Right)
+                {
+                    var right=e.Key==Key.Right;
+                    (right?silverCard:blackCard).Focus();
+                    ((SplitView)chooser).Expand(right?.35:.65,overview.AllowMotion);
+                    e.Handled=true;
+                }
+            };
             return b;
         }
 
         void ShowBoards(bool launch)
         {
-            if (chooser != null || closing || testing) return;
+            if(chooser!=null || closing || testing) return;
             EndIntro();
-            launchPending = launch;
-            var root = (Grid)Content;
-            chooser = new Grid { Background = Wash(60,"15161B","090B10","1F2631"), Focusable = true };
-            Grid.SetColumnSpan(chooser,2);
-            Panel.SetZIndex(chooser,900);
-            KeyboardNavigation.SetTabNavigation(chooser,KeyboardNavigationMode.Cycle);
-            var content = Stack();
-            content.VerticalAlignment = VerticalAlignment.Center;
-            var word = new System.Windows.Shapes.Path { Data=Brand.Wordmark,Width=142,Height=16,Stretch=Stretch.Uniform,Fill=Brushes.White };
-            content.Children.Add(word);
-            var head = Caption("选择你的键盘",31,"F4F6FF",true);
-            head.Margin = new Thickness(0,28,0,27);
-            content.Children.Add(head);
-            var cards = Row();
-            cards.HorizontalAlignment = HorizontalAlignment.Center;
-            cards.Children.Add(blackCard=BoardCard(false));
-            cards.Children.Add(silverCard=BoardCard(true));
-            content.Children.Add(cards);
-            var hint = Caption("选择后自动识别 USB 设备。点击顶部键盘可重新选择，日月按钮可独立切换明暗。",14,"B6C1D2");
-            hint.Margin = new Thickness(0,26,0,0);
-            content.Children.Add(hint);
-            if (launch)
+            launchPending=launch;
+            var root=(Grid)Content;
+            var split=new SplitView { Focusable=true, UseLayoutRounding=true, Background=Brushes.Black };
+            chooser=split;
+            split.ColumnDefinitions.Add(new ColumnDefinition());
+            split.ColumnDefinitions.Add(new ColumnDefinition());
+            Grid.SetColumnSpan(split,2);
+            Panel.SetZIndex(split,900);
+            KeyboardNavigation.SetTabNavigation(split,KeyboardNavigationMode.Cycle);
+            split.Children.Add(blackCard=BoardCard(false));
+            split.Children.Add(silverCard=BoardCard(true));
+            Grid.SetColumn(silverCard,1);
+            split.MouseMove+=(sender,e)=>{
+                if(e.LeftButton==MouseButtonState.Released) split.Track(e.GetPosition(split).X,overview.AllowMotion);
+            };
+            split.MouseLeave+=(sender,e)=>split.Expand(.5,overview.AllowMotion);
+            var word=new System.Windows.Shapes.Path {Data=Brand.Wordmark,Width=132,Height=16,Stretch=Stretch.Uniform,
+                Fill=Brushes.White,Margin=new Thickness(32,32,0,0),VerticalAlignment=VerticalAlignment.Top,
+                HorizontalAlignment=HorizontalAlignment.Left,IsHitTestVisible=false};
+            split.Children.Add(word);
+            var help=Caption("选择键盘外观",14,"495363");
+            help.HorizontalAlignment=HorizontalAlignment.Right;
+            help.VerticalAlignment=VerticalAlignment.Top;
+            help.Margin=new Thickness(0,30,32,0);
+            help.IsHitTestVisible=false;
+            Grid.SetColumn(help,1);split.Children.Add(help);
+            if(launch || (!busy && !testing && !live && !sending))
             {
-                var bind = Button("识别我的键盘并绑定", ShowIdentity, true);
-                bind.HorizontalAlignment = HorizontalAlignment.Center;
-                bind.Margin = new Thickness(0,12,0,0);
-                content.Children.Add(bind);
+                var bind=Button("识别我的键盘并绑定",ShowIdentity);
+                bind.VerticalAlignment=VerticalAlignment.Bottom;
+                bind.HorizontalAlignment=HorizontalAlignment.Left;
+                bind.Margin=new Thickness(25,0,0,24);
+                split.Children.Add(bind);
             }
-            if (!launch)
+            if(!launch)
             {
-                var cancel = Button("返回",CloseBoards);
-                cancel.HorizontalAlignment = HorizontalAlignment.Center;
-                cancel.Margin = new Thickness(0,16,0,0);
-                content.Children.Add(cancel);
-                chooser.KeyDown += (s,e) => { if(e.Key==Key.Escape) { e.Handled=true; CloseBoards(); } };
+                var cancel=Button("返回",CloseBoards);
+                cancel.VerticalAlignment=VerticalAlignment.Bottom;
+                cancel.HorizontalAlignment=HorizontalAlignment.Right;
+                cancel.Margin=new Thickness(0,0,25,24);
+                Grid.SetColumn(cancel,1);split.Children.Add(cancel);
+                split.KeyDown+=(sender,e)=>{if(e.Key==Key.Escape){e.Handled=true;CloseBoards();}};
             }
-            chooser.Children.Add(content);
-            root.Children.Add(chooser);
-            foreach (UIElement item in root.Children)
-                if (item != chooser) item.SetCurrentValue(UIElement.IsEnabledProperty,false);
-            chooser.Focus();
+            root.Children.Add(split);
+            foreach(UIElement item in root.Children)
+                if(item!=split)item.SetCurrentValue(UIElement.IsEnabledProperty,false);
+            split.Focus();
         }
 
         void CloseBoards()
@@ -168,6 +215,10 @@ namespace AuroraLite
 
         void SelectBoard(bool silver)
         {
+            // 退场图层不收输入，识别和页面切换无需等动画结束。
+            var outgoing = chooser;
+            var selected = silver ? silverCard : blackCard;
+            var other = silver ? blackCard : silverCard;
             bool launch = launchPending;
             launchPending = false;
             CloseBoards();
@@ -178,6 +229,19 @@ namespace AuroraLite
             SaveMode();
             Navigate(OverviewPage);
             Reveal();
+            if (outgoing != null && overview.AllowMotion)
+            {
+                var root = (Grid)Content;
+                outgoing.IsHitTestVisible = false;
+                outgoing.Focusable = false;
+                KeyboardNavigation.SetTabNavigation(outgoing,KeyboardNavigationMode.None);
+                foreach (var card in new[]{selected,other}) card.Focusable=false;
+                root.Children.Add(outgoing);
+                other.BeginAnimation(OpacityProperty,new DoubleAnimation(1,.18,TimeSpan.FromMilliseconds(155)));
+                var fade = new DoubleAnimation(1,0,TimeSpan.FromMilliseconds(180)){BeginTime=TimeSpan.FromMilliseconds(40)};
+                fade.Completed += (s,e) => root.Children.Remove(outgoing);
+                outgoing.BeginAnimation(OpacityProperty,fade);
+            }
             if (launch && started && !device.Connected) Run(ConnectOnOpen);
         }
 
@@ -186,11 +250,11 @@ namespace AuroraLite
             if (!overview.AllowMotion) return;
             var layer = (Grid)Content;
             var ease = new CubicEase { EasingMode=EasingMode.EaseOut };
-            var duration = TimeSpan.FromMilliseconds(390);
+            var duration = TimeSpan.FromMilliseconds(220);
             var slide = new TranslateTransform();
             layer.RenderTransform = slide;
-            slide.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(18,0,duration){ EasingFunction=ease,FillBehavior=FillBehavior.Stop });
-            layer.BeginAnimation(OpacityProperty,new DoubleAnimation(.32,1,duration){ EasingFunction=ease,FillBehavior=FillBehavior.Stop });
+            slide.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(8,0,duration){ EasingFunction=ease,FillBehavior=FillBehavior.Stop });
+            layer.BeginAnimation(OpacityProperty,new DoubleAnimation(.84,1,duration){ EasingFunction=ease,FillBehavior=FillBehavior.Stop });
         }
 
         void SaveMode()

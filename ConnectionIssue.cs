@@ -84,9 +84,18 @@ namespace AuroraLite
             string status = issue != null ? issue.Code + " · " + issue.Title : Connected ? "已连接" : "未连接";
             if (issue != null && issue.WindowsError != 0)
                 status += " · Windows " + issue.WindowsError;
+            var missing = new System.Collections.Generic.List<string>();
+            if (ControlSummary == "未核实") missing.Add("控制接口");
+            if (Protocol == "—") missing.Add("协议");
+            if (Firmware == "—") missing.Add("固件");
+            if (!areasRead) missing.Add("灯区描述");
+            if (VerifiedLamps == 0) missing.Add("空格灯位");
+            if (!keysMatched) missing.Add("67 键坐标");
+            if (!spaceMatched) missing.Add("空格映射");
+            string pending = issue == null || missing.Count == 0 ? "" : "\r\n未完成或未确认  " + String.Join("、", missing);
             return "MANTELLO " + Brand.Version + " · 适配 IPI 极光 65 V2" +
                    "\r\n结果  " + status + "\r\n步骤  " + ConnectionStage +
-                   "\r\n识别  " + Detection + "\r\n协议  " + Protocol + "    固件  " + Firmware + "\r\n接口  " + ControlSummary + AreaSummary;
+                   "\r\n识别  " + Detection + "\r\n协议  " + Protocol + "    固件  " + Firmware + "\r\n接口  " + ControlSummary + AreaSummary + pending;
         }
     }
 }

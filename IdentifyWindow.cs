@@ -170,18 +170,21 @@ namespace AuroraLite
             Display(devices.SelectedItem as BoardIdentity,failed,list==null);
         }
 
+        string scanFailure = "";
         void Display(BoardIdentity selected, bool failed, bool loading)
         {
             var list = devices.ItemsSource as List<BoardIdentity>;
             board = selected;
             reload.IsEnabled = failed || list != null;
-            copy.IsEnabled = board != null;
+            scanFailure = failed ? "设备列表读取失败" : list != null && list.Count == 0 ? "未发现匹配键盘" : "";
+            copy.IsEnabled = board != null || scanFailure != "";
             inspect.Visibility = Standalone ?
                 Visibility.Collapsed : Visibility.Visible;
             inspect.Content = CurrentConnection == null ? "只读检查并绑定" : "重新检查并绑定";
             bool duplicate = board != null && list.Count(b=>b.Id == board.Id)>1;
             inspect.IsEnabled = !duplicate && board != null && board.HasKeys && board.HasControl &&
                 (board.Id == BoardIdentity.KnownId || (board.Id == "1CA6:1A11" && board.Revision == "0100"));
+            copy.Visibility = Standalone || !inspect.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
             foreach (var button in choices) button.IsEnabled = board != null;
             Choose(0);
             if (duplicate) feedback.Text = "相同编号无法安全区分，请只保留一把。";
@@ -222,20 +225,23 @@ namespace AuroraLite
                 choices[i].Background = Ink(selected ? "#49272E" : "#25282F");
                 choices[i].Content = (selected ? "✓  " : "") + labels[i];
             }
-            feedback.Text = Standalone ? "仅在本机读取设备信息。" : "仅在本机绑定规格，每次重连复核。不会按颜色推断银河600批次。\n复制内容不含序列号、设备路径或按键记录。";
+            feedback.Text = Standalone ? "仅在本机读取设备信息。" : "检查通过即绑定，可直接使用。外观不决定兼容性。\n失败时可复制诊断，不含序列号、设备路径或按键记录。";
         }
 
         internal string Report()
         {
-            return board == null ? "" : "MANTELLO " + version + " · USB 识别\r\n" + board.Report(labels[choice]) + (CurrentConnection == null || !CurrentConnection.Contains(board.Id.Substring(5)) ? "" : "\r\n" + CurrentConnection);
+            if (board == null) return scanFailure == "" ? "" : "MANTELLO " + version +
+                " · USB 识别\r\n结果  " + scanFailure + "\r\n未确认  VID/PID、接口、协议、固件、灯区、空格灯位、键位";
+            return "MANTELLO " + version + " · USB 识别\r\n" + board.Report(labels[choice]) + "\r\n本次仅枚举 USB，未核验协议、固件、灯区、空格灯位和键位。" + (CurrentConnection == null || !CurrentConnection.Contains(board.Id.Substring(5)) ? "" : "\r\n" + CurrentConnection);
         }
 
         void Copy()
         {
-            if (board == null) return;
+            string text = Report();
+            if (text == "") return;
             try
             {
-                Clipboard.SetText(Report());
+                Clipboard.SetText(text);
                 feedback.Text = "已复制，请将结果粘贴给开发者。";
             }
             catch (ExternalException) { feedback.Text = "剪贴板暂时不可用，请稍后再试。"; }

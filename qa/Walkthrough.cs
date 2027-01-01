@@ -79,7 +79,7 @@ partial class Walkthrough
 
         )
             Check(!(bool)Field(s), s);
-        Check(!(bool)Get(Field("device"), "Connected") && !(bool)Get(Field("audio"), "Starting") && !(bool)Get(Field("audio"), "Running"), "not isolated");
+        Check((!(bool)Get(Field("device"), "Connected") || Get(Field("device"),"stream") is CandidateReports) && !(bool)Get(Field("audio"), "Starting") && !(bool)Get(Field("audio"), "Running"), "not isolated");
     }
 
     static int viewWidth = 1360, viewHeight = 900;
@@ -916,6 +916,55 @@ partial class Walkthrough
         Layout();
     }
 
+    // Render the actual WPF controls and dispatcher animation, never the desktop.
+    static void RecordCards()
+    {
+        viewWidth=980; viewHeight=720; testScale=1;
+        Call("ShowBoards",true); Layout();
+        var split=(Grid)Field("chooser");
+        var left=(Button)Field("blackCard"); var right=(Button)Field("silverCard");
+        Check(left.IsTabStop && right.IsTabStop && left.Focusable && right.Focusable,"focus");
+        Action<double> verify=ratio=>{
+            Layout(); Safe();
+            Check(Math.Abs(left.ActualWidth-viewWidth*ratio)<=1 && Math.Abs(left.ActualWidth+right.ActualWidth-viewWidth)<=1,"split "+left.ActualWidth);
+            foreach(var panel in new[]{left,right})
+            {
+                var pic=Walk<Image>(panel).Single();
+                Check(pic.ActualWidth>0 && pic.ActualWidth<=panel.ActualWidth && pic.ActualHeight<=panel.ActualHeight,"fit");
+            }
+        };
+        verify(.5); Pic("center");
+        Run(split,"Track",80.0,true);
+        SettleTheme(); verify(.65); Pic("left");
+        Run(split,"Track",left.ActualWidth+2,true);
+        Check((double)Get(split,"target")==.65,"boundary");
+        Run(split,"Track",900.0,true);
+        SettleTheme(); verify(.35); Pic("right");
+        split.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0)
+            {RoutedEvent=System.Windows.Input.Mouse.MouseLeaveEvent});
+        SettleTheme(); verify(.5);
+        // Sample the program's own transition clock at a fixed video frame rate.
+        int index=0;
+        foreach(double next in new[]{.65,.35,.5,.35})
+        {
+            Run(split,"Expand",next,true);
+            var clock=(System.Windows.Media.Animation.AnimationClock)Get(split,"transition");
+            clock.Controller.Pause();
+            for(int n=0;n<=14;n++)
+            {
+                clock.Controller.SeekAlignedToLastTick(TimeSpan.FromSeconds(n/60.0),System.Windows.Media.Animation.TimeSeekOrigin.BeginTime);
+                Layout();
+                Frame("slide",index++);
+            }
+            verify(next);
+        }
+        Check(Field("chooser")==split && !(bool)Get(Field("device"),"Connected"),"hover connection");
+        Click(right);SettleTheme();Check(split.Parent==null && (bool)Field("daylight"),"selection");
+        viewWidth=1152; viewHeight=768; testScale=1.25;
+        Call("ShowBoards",false); Pic("cards-125"); Call("CloseBoards");
+        Console.WriteLine("PASS center left right leave focus fit and click");
+    }
+
     static void Boards()
     {
         object paint = Field("paint");
@@ -938,6 +987,7 @@ partial class Walkthrough
         SettleTheme();
         Pic("silver-dark");
         Click((Button)Field("boardBadge"));
+        Pic("switch");
         Click((Button)Field("blackCard"));
         SettleTheme();
         Check(!(bool)Field("daylight") && (int)Get(Field("overview"),"CapStyle")==0,"black route");
@@ -981,6 +1031,7 @@ partial class Walkthrough
             foreach (var p in which.Split(','))
             {
                 if (p == "boards") Boards();
+                if (p == "cards") RecordCards();
                 if (p == "identity")
                     IdentityChecks();
                 if (p == "connection")

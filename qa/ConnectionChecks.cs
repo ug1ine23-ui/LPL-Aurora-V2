@@ -233,6 +233,12 @@ partial class Walkthrough
                 ((ComboBox)Field("matrixAreas")).Items.Count==2 && sim.Sends==17,"controls not loaded");
             if(variant=="seven")
             {
+                Call("ClearConnectionNotice");
+                Nav("设备与日志");
+                Draw();
+                if(window.GetType().GetField("deviceDiagnosis",M)!=null)
+                    Check(((Button)Field("deviceDiagnosis")).Visibility==Visibility.Collapsed,"copy on success");
+                Pic("seven-bound");
                 Check(File.ReadAllText(path).Contains("1:7:1x12"),"persist real count");
                 File.WriteAllText(Path.Combine(dir,"seven-ui.txt"),(string)Call("ConnectionText"));
 
@@ -308,6 +314,9 @@ partial class Walkthrough
         Type scanType = device.GetNestedType("Scan", BindingFlags.NonPublic);
         HandshakeCheck(device, issue);
         CandidateChecks(device);
+        Call("ShowBoards",true);
+        Click((Button)Field("silverCard"));
+        SettleTheme();
         BindingChecks(device);
         Func<object> newScan = () => Activator.CreateInstance(scanType, true);
         string prefix = @"HID\VID_1CA6&PID_1A14", control = "HID_DEVICE_UP:FFB0_U:0001";
@@ -376,7 +385,11 @@ partial class Walkthrough
         Check(rejected.Contains("PROFILE") && rejected.Contains("ID 2 · 模式数 11 · 行 4 · 列 97") &&
               !rejected.Contains("DO-NOT-SHARE") && !rejected.Contains("RAW"),"rejected UI diagnosis");
         Check(!(bool)Get(Field("liveBtn"),"IsEnabled") && !(bool)Get(Field("baseBtn"),"IsEnabled"),"unsafe UI");
+        Pic("silver-failed");
         File.WriteAllText(Path.Combine(dir,"simulated-silver.txt"),rejected);
+        if(window.GetType().GetField("deviceDiagnosis",M)!=null)
+            Check(rejected.Contains("未完成或未确认") && rejected.Contains("67 键坐标") &&
+                ((Button)Field("deviceDiagnosis")).Visibility==Visibility.Visible,"missing checks");
         Call("ClearConnectionNotice");
         Run(d,"ResetCheck");
         device.GetField("ProductId",M).SetValue(d,(ushort)0x1A14);

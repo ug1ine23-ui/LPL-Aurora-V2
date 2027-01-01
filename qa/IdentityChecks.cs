@@ -44,7 +44,9 @@ partial class Walkthrough
         var copy = (Button)Get(ui,"copy");
         var buttons = (Button[])Get(ui,"choices");
         Run(ui,"Present",list,false);
-        Check(!copy.IsEnabled && !(bool)buttons[1].IsEnabled, "empty enabled");
+        bool enhanced=ui.GetType().GetField("scanFailure",M)!=null;
+        Check(copy.IsEnabled==enhanced && !(bool)buttons[1].IsEnabled, "empty enabled");
+        if(enhanced) Check(((string)Run(ui,"Report")).Contains("未发现匹配键盘"),"empty report");
         list.Add(same);
         Run(ui,"Present",list,false);
         Layout();
@@ -81,7 +83,7 @@ partial class Walkthrough
         Check(((Button)Get(ui,"inspect")).IsEnabled && (string)Get(Get(ui,"board"),"Id")=="1CA6:1A11","silver selection");
         list.Clear(); list.Add(candidate);
         Run(ui,"Present",list,false);
-        Click(buttons[3]);
+        Click(buttons[1]);
         Layout();
         Check(((Button)Get(ui,"inspect")).IsEnabled, "candidate disabled");
         Pic("compatibility");
@@ -90,7 +92,8 @@ partial class Walkthrough
         Click((Button)Get(checkWindow,"inspect"));
         Check((bool)Get(checkWindow,"CheckRequested") && (string)Get(checkWindow,"CheckId")=="1CA6:1A11","check target");
         Run(ui,"Present",null,true);
-        Check(!copy.IsEnabled && (string)Run(ui,"Report")=="", "failed scan retained stale state");
+        string failedReport=(string)Run(ui,"Report");
+        Check(copy.IsEnabled==enhanced && !failedReport.Contains("1A11") && (enhanced?failedReport.Contains("设备列表读取失败"):failedReport==""), "failed scan retained stale state");
         ui.Close();
         root = save; viewWidth = 1360; viewHeight = 900; testScale = 1;
     }

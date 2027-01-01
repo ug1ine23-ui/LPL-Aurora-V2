@@ -1,10 +1,12 @@
-# MANTELLO 1.0.14 候选版
+# MANTELLO 1.0.15 分屏候选版
 
 适用于 IPI 极光 65 V2（AURORA65-V2）的第三方键盘驱动。Windows x64 · .NET Framework 4.8 · 未签名。
 
-**[推荐下载 1.0.14 Windows x64 运行包](https://raw.githubusercontent.com/ug1ine23-ui/LPL-Aurora-V2/main/MANTELLO-Windows-x64-1.0.14.zip)** · [完整源码](https://raw.githubusercontent.com/ug1ine23-ui/LPL-Aurora-V2/main/MANTELLO-1.0.14-Source.zip) · [独立 EXE](https://raw.githubusercontent.com/ug1ine23-ui/LPL-Aurora-V2/main/MANTELLO-1.0.14.exe) · [SHA256 校验值](SHA256-1.0.14.txt) · [使用说明](使用说明.txt)
+**[推荐下载 1.0.15 分屏版 Windows x64 运行包](https://raw.githubusercontent.com/ug1ine23-ui/LPL-Aurora-V2/main/MANTELLO-Windows-x64-1.0.15-Split.zip)** · [完整源码](https://raw.githubusercontent.com/ug1ine23-ui/LPL-Aurora-V2/main/MANTELLO-1.0.15-Split-Source.zip) · [独立 EXE](https://raw.githubusercontent.com/ug1ine23-ui/LPL-Aurora-V2/main/MANTELLO-1.0.15-Split.exe) · [SHA256 校验值](SHA256-1.0.15.txt) · [使用说明](使用说明.txt)
 
-**银翼银河600七模式变体已通过模拟绑定和控制测试，尚未在银河600实体键盘上验证。** 1.0.14 针对 1CA6:1A11、协议 1.3.0.0、固件 0.2.0.0 和已知三区规格，核对接口、五个空格灯位和 67 键坐标。通过后可自动绑定，进入配置界面。墨霜 1A14 继续使用原有连接流程。
+首次选择页采用黑白分屏。左侧是墨霜，右侧是银翼。悬停只放大预览，移出后恢复对半显示。单击确认，或用 Tab 和方向键选择后按 Enter。外观不决定设备兼容性。
+
+**银翼银河600七模式变体已通过模拟绑定和控制测试，尚未在银河600实体键盘上验证。** 1.0.15 继续针对 1CA6:1A11、协议 1.3.0.0、固件 0.2.0.0 和已知三区规格，核对接口、五个空格灯位和 67 键坐标。通过后可自动绑定，进入配置界面。墨霜 1A14 继续使用原有连接流程。
 
 ## 首次使用
 
@@ -16,6 +18,8 @@
 模拟设备已验证自动绑定、三区实时发包、灯光和按键参数回读、重连及异常规格拦截。实际灯效和硬件写入结果仍待实机确认。
 
 ## 历史下载与旧版截图
+
+**[下载 1.0.14 Windows x64 运行包](https://raw.githubusercontent.com/ug1ine23-ui/LPL-Aurora-V2/main/MANTELLO-Windows-x64-1.0.14.zip)** · [完整源码](https://raw.githubusercontent.com/ug1ine23-ui/LPL-Aurora-V2/main/MANTELLO-1.0.14-Source.zip) · [独立 EXE](https://raw.githubusercontent.com/ug1ine23-ui/LPL-Aurora-V2/main/MANTELLO-1.0.14.exe) · [SHA256 校验值](SHA256-1.0.14.txt) · [使用说明](使用说明.txt)
 
 **[下载 1.0.12 Windows x64 运行包](https://raw.githubusercontent.com/ug1ine23-ui/LPL-Aurora-V2/main/MANTELLO-Windows-x64-1.0.12.zip)** · [完整源码](https://raw.githubusercontent.com/ug1ine23-ui/LPL-Aurora-V2/main/MANTELLO-1.0.12-Source.zip) · [独立 EXE](https://raw.githubusercontent.com/ug1ine23-ui/LPL-Aurora-V2/main/MANTELLO-1.0.12.exe) · [SHA256 校验值](SHA256-1.0.12.txt) · [使用说明](使用说明.txt)
 
@@ -38,7 +42,7 @@
 这版适配 IPI 极光 65 V2。Windows 能用某把键盘打字，并不能证明它有本软件所需的灯光控制接口。请先核对底标型号。
 
 1. 从系统托盘退出旧版 MANTELLO，关闭厂商网页驱动及其他键盘控制程序。用数据线将键盘直接接到电脑。
-2. 将运行包解压到单独文件夹，双击 MANTELLO.exe。确认窗口标题为 1.0.14。两版共用本地配置，测试时无需开启自启或同步。
+2. 将运行包解压到单独文件夹，双击 MANTELLO.exe。确认窗口标题为 1.0.15。两版共用本地配置，测试时无需开启自启或同步。
 3. 若仍然失败，点弹窗或「设备与连接」里的「复制诊断」，附上键盘型号、连接方式和官方驱动能否识别即可。请勿附上序列号和完整通信记录。软件不会自动上传诊断。
 
 | 结果 | 提示 |

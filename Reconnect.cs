@@ -14,7 +14,7 @@ namespace AuroraLite
     {
         Border reconnectNotice;
         ushort lostProduct;
-        Button retryConnection;
+        Button retryConnection, deviceDiagnosis;
         TextBlock noticeTitle, noticeText;
         bool lostConnection, resumeLights, resumeMusic;
         LightingArea resumeArea;
@@ -118,6 +118,7 @@ namespace AuroraLite
             bool first = !lostConnection;
             lostConnection = true;
             lastIssue = issue;
+            deviceDiagnosis.Visibility = Visibility.Visible;
             retryConnection.Content = (issue.Code == "CHECK" || issue.Code == "BIND") ? "选择设备" : "重新连接";
             string code = issue.DisplayCode;
             noticeTitle.Text = issue.Title;
@@ -136,8 +137,9 @@ namespace AuroraLite
         {
             StopWaiting();
             lastIssue = null;
+            deviceDiagnosis.Visibility = Visibility.Collapsed;
             connectionHint.Text = device.Connected ?
-                "已连接   ·   " + mapped + " / " + keyboard.Keys.Count + " 键   ·   固件 " + device.Firmware :
+                (device.Bound ? "已验证并绑定，可直接使用" : "已连接") + "   ·   " + mapped + " / " + keyboard.Keys.Count + " 键   ·   固件 " + device.Firmware :
                 "已主动断开。点击窗口右上角的「连接键盘」可重新连接。";
             lostConnection = false;
             resumeLights = resumeMusic = false;

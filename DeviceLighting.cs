@@ -51,13 +51,14 @@ namespace AuroraLite
         {
             var body = Stack();
             var summary = new DockPanel();
-            var copy = DiagnosisButton();
+            var copy = deviceDiagnosis = DiagnosisButton();
+            copy.Visibility = Visibility.Collapsed;
             DockPanel.SetDock(copy, Dock.Right);
             summary.Children.Add(copy);
             var identify = Button("识别我的键盘并绑定", ShowIdentity);
             DockPanel.SetDock(identify, Dock.Right);
             summary.Children.Add(identify);
-            connectionHint = Sub("连接失败时可复制诊断。包含识别结果和灯区规格，不含序列号、报文或按键记录。");
+            connectionHint = Sub("验证通过即可使用。连接失败时可复制脱敏诊断。");
             connectionHint.Margin = new Thickness(0, 0, 15, 6);
             summary.Children.Add(connectionHint);
             Add(body, summary, 9);

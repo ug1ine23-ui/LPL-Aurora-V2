@@ -12,7 +12,7 @@ namespace AuroraLite
 
         static ConnectionIssue Incompatible(string message)
         {
-            return new ConnectionIssue("PROFILE", message, "未通过兼容检查，已停止通信。可在「设备与连接」复制诊断。");
+            return new ConnectionIssue("PROFILE", message, "未通过兼容检查，已停止通信。点「复制诊断」，将文字发给开发者。");
         }
 
         // 以现有墨霜记录为严格基线。按顺序查询，任一不匹配立即关闭，禁止降级输出。
@@ -35,13 +35,14 @@ namespace AuroraLite
                 throw Incompatible("主灯区数据不匹配");
             ConnectionStage = "读取灯区规格";
             await ReadAreas();
+            areasRead = true;
             bool probe = SilverSeven();
             if (probe) AreaSummary += "\r\n银翼 1A11 · 7 模式变体 · 实时帧独立输出，不选择未知灯效";
             if (!SupportedAreas())
                 throw Incompatible("灯区规格不匹配，已禁用写入");
             ConnectionStage = "核对空格灯位";
             VerifiedLamps = await ReadSpaceLamps();
-            if (probe) AreaSummary += "\r\n空格灯位  " + (VerifiedLamps == 0 ? "描述无效" : VerifiedLamps.ToString());
+            AreaSummary += "\r\n空格灯位  " + (VerifiedLamps == 0 ? "描述无效" : VerifiedLamps.ToString());
             if (VerifiedLamps != 5) throw Incompatible("空格灯位不匹配");
             await ReadLayout();
             ConnectionStage = "核对 67 键物理位置";
@@ -51,24 +52,25 @@ namespace AuroraLite
                 keys.Any(k => k.Slot < 0 || (Styles[k.Slot] >> 11) - origin.Value != (int)(4*k.Y) ||
                     ((Styles[k.Slot] >> 4) & 127) != (int)(4*k.X)))
                 throw Incompatible("键位布局不匹配");
-            if (probe) AreaSummary += "\r\n物理键位  67/67 坐标匹配";
+            keysMatched = true;
+            AreaSummary += "\r\n物理键位  67/67 坐标匹配";
             var lamps = new SpaceLighting();
             lamps.Configure(keys, KeyCodes, Styles, VerifiedLamps);
             if (lamps.Count != 5) throw Incompatible("空格灯位映射不匹配");
-            if (probe)
-            {
-                AreaSummary += "\r\n空格灯位映射  5/5 匹配";
-            }
+            spaceMatched = true;
+            AreaSummary += "\r\n空格灯位映射  5/5 匹配";
         }
 
         // 诊断与可写的 Areas 分离。断开后仍可复制，下次连接前清空。
         string AreaSummary = "";
+        bool areasRead, keysMatched, spaceMatched;
         void ResetCheck()
         {
             verified = false;
             Array.Clear(baseSnapshots, 0, baseSnapshots.Length);
             VerifiedLamps = 0;
             AreaSummary = "";
+            areasRead = keysMatched = spaceMatched = false;
             Areas.Clear();
         }
 
